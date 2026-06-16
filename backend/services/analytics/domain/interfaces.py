@@ -19,3 +19,7 @@ class IAnalyticsRepository(ABC):
     @abstractmethod
     async def get_cost_summary(self, days: int = 30) -> dict:
         ...
+
+    @abstractmethod
+    async def get_requests_over_time(self, days: int = 30) -> list[dict]:
+        ...

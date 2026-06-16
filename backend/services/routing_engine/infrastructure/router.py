@@ -67,9 +67,9 @@ def _model_selection_score(m: ModelCandidate, weights: dict[str, float]) -> floa
 def _reason(routing_score: RoutingScore, winner: ModelCandidate) -> str:
     parts = [
         f"score={routing_score.score:.2f} "
-        f"(complexity×0.4={routing_score.complexity_component:.2f}, "
-        f"risk×0.4={routing_score.risk_component:.2f}, "
-        f"context×0.2={routing_score.context_component:.2f})",
+        f"(complexity×0.4={0.4 * routing_score.complexity:.2f}, "
+        f"risk×0.4={0.4 * routing_score.risk:.2f}, "
+        f"context×0.2={0.2 * routing_score.context_score:.2f})",
         f"tier={routing_score.tier.value}",
         f"selected={winner.name} (success_rate={winner.historical_success_rate:.0%})",
     ]

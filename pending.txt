@@ -1,0 +1,7 @@
+Updation: Corrected errors, wired frontend and backend, resolve minor bug
+
+Pending: 
+1. The model is not good enough to predict correctly, need to handle that. 
+2. The model registry is currently static. 
+3. Session based is not yet created!! need to do if needed(history is not seen in UI). 
+4. Topic manager is not correctly configured. need to do

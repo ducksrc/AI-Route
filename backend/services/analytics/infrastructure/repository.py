@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from typing import Any
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text
+from sqlalchemy import select, func, Integer
 
 from services.analytics.domain.entities import AnalyticsEvent, RequestStats
 from services.analytics.domain.interfaces import IAnalyticsRepository
@@ -37,7 +37,7 @@ class PostgresAnalyticsRepository(IAnalyticsRepository):
                 func.avg(RequestORM.confidence).label("avg_confidence"),
                 func.avg(RequestORM.latency_ms).label("avg_latency"),
                 func.sum(RequestORM.cost).label("total_cost"),
-                func.avg(RequestORM.escalated.cast(text("integer"))).label("escalation_rate"),
+                func.avg(RequestORM.escalated.cast(Integer)).label("escalation_rate"),
             ).where(RequestORM.created_at >= since)
         )
         row = result.one()
@@ -99,3 +99,27 @@ class PostgresAnalyticsRepository(IAnalyticsRepository):
             for r in rows
             if r.selected_model
         }
+
+    async def get_requests_over_time(self, days: int = 30) -> list[dict]:
+        """Daily request counts and total cost, ordered chronologically."""
+        since = datetime.utcnow() - timedelta(days=days)
+        day_col = func.date(RequestORM.created_at).label("day")
+        result = await self._db.execute(
+            select(
+                day_col,
+                func.count(RequestORM.id).label("requests"),
+                func.sum(RequestORM.cost).label("cost"),
+            )
+            .where(RequestORM.created_at >= since)
+            .group_by(day_col)
+            .order_by(day_col)
+        )
+        rows = result.all()
+        return [
+            {
+                "day": str(r.day),
+                "requests": r.requests,
+                "cost": round(float(r.cost or 0), 4),
+            }
+            for r in rows
+        ]

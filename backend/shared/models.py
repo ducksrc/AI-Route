@@ -89,8 +89,10 @@ class GenerateRequest(BaseModel):
 class GenerateResponse(BaseModel):
     request_id: UUID = Field(default_factory=uuid4)
     response_text: str
+    task_type: str
     selected_model: str
     provider: str
+    tier: str
     complexity: float
     risk: float
     confidence: float
