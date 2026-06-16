@@ -1,0 +1,122 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: #050912;
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Scrollbar ────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: #080d1a; }
+::-webkit-scrollbar-thumb { background: #1a2d4a; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #234060; }
+
+/* ── Grid background ─────────────────────────────────────── */
+.grid-bg {
+  background-image:
+    linear-gradient(rgba(59,130,246,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59,130,246,0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* ── Glow effects ────────────────────────────────────────── */
+.glow-blue  { box-shadow: 0 0 18px rgba(59,130,246,0.3),  0 0 40px rgba(59,130,246,0.1); }
+.glow-cyan  { box-shadow: 0 0 18px rgba(6,182,212,0.3),   0 0 40px rgba(6,182,212,0.1); }
+.glow-green { box-shadow: 0 0 18px rgba(16,185,129,0.3),  0 0 40px rgba(16,185,129,0.1); }
+.glow-yellow{ box-shadow: 0 0 18px rgba(245,158,11,0.3),  0 0 40px rgba(245,158,11,0.1); }
+.glow-red   { box-shadow: 0 0 18px rgba(239,68,68,0.3),   0 0 40px rgba(239,68,68,0.1); }
+.glow-purple{ box-shadow: 0 0 18px rgba(168,85,247,0.3),  0 0 40px rgba(168,85,247,0.1); }
+
+/* ── Card ─────────────────────────────────────────────────── */
+.card {
+  background: #0c1425;
+  border: 1px solid #1a2d4a;
+  border-radius: 14px;
+}
+
+/* ── Neon text ───────────────────────────────────────────── */
+.neon-blue   { color: #60a5fa; text-shadow: 0 0 12px rgba(96,165,250,0.6); }
+.neon-cyan   { color: #22d3ee; text-shadow: 0 0 12px rgba(34,211,238,0.6); }
+.neon-green  { color: #34d399; text-shadow: 0 0 12px rgba(52,211,153,0.6); }
+.neon-purple { color: #a78bfa; text-shadow: 0 0 12px rgba(167,139,250,0.6); }
+
+/* ── Tier badges ─────────────────────────────────────────── */
+.tier-small  { background: rgba(16,185,129,0.12); color: #34d399; border: 1px solid rgba(16,185,129,0.35); }
+.tier-medium { background: rgba(245,158,11,0.12); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
+.tier-large  { background: rgba(239,68,68,0.12);  color: #f87171; border: 1px solid rgba(239,68,68,0.35); }
+
+/* ── Step node animations ────────────────────────────────── */
+.step-active {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 16px rgba(59,130,246,0.4);
+  animation: step-pulse 1.4s ease-in-out infinite;
+}
+.step-complete {
+  border-color: rgba(16,185,129,0.6) !important;
+  box-shadow: 0 0 12px rgba(16,185,129,0.2);
+}
+.step-idle {
+  border-color: #1a2d4a;
+  opacity: 0.4;
+}
+
+@keyframes step-pulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(59,130,246,0.3); }
+  50%       { box-shadow: 0 0 28px rgba(59,130,246,0.7); }
+}
+
+/* ── Connector ───────────────────────────────────────────── */
+.connector-idle     { background: #1a2d4a; }
+.connector-active   {
+  background: linear-gradient(90deg, #10b981, #3b82f6, #10b981);
+  background-size: 200% 100%;
+  animation: flow-line 0.9s linear infinite;
+}
+.connector-complete { background: rgba(16,185,129,0.6); }
+
+@keyframes flow-line {
+  0%   { background-position: 0%   50%; }
+  100% { background-position: 200% 50%; }
+}
+
+/* ── Typing dots ─────────────────────────────────────────── */
+.dot { animation: dot-bounce 1.3s infinite; }
+.dot:nth-child(2) { animation-delay: 0.2s; }
+.dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes dot-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30%           { transform: translateY(-5px); opacity: 1; }
+}
+
+/* ── Fade-in slide-up ────────────────────────────────────── */
+.fade-in {
+  animation: fade-in 0.4s ease forwards;
+}
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Monospace ───────────────────────────────────────────── */
+.mono { font-family: 'JetBrains Mono', 'Fira Code', monospace; }
+
+/* ── Progress bar ────────────────────────────────────────── */
+.progress-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: #1a2d4a;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
