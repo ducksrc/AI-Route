@@ -70,12 +70,17 @@ class TopicManager:
     Assigns each user query to a topic bucket using word-overlap similarity.
 
     Thresholds:
-        SAME_THRESHOLD = 0.12   → merge into existing topic
-        NEW_THRESHOLD  = 0.03   → create new topic
+        SAME_THRESHOLD = 0.20   → merge into existing topic (raised from 0.12)
+        NEW_THRESHOLD  = 0.06   → create new topic (raised from 0.03)
+
+    The previous values (0.12 / 0.03) were too low, causing every prompt to
+    land in the same topic regardless of content.  The new values ensure that
+    semantically distinct queries (e.g. "capital of France" vs "write Python
+    code") correctly form separate topics.
     """
 
-    SAME_THRESHOLD = 0.12
-    NEW_THRESHOLD  = 0.03
+    SAME_THRESHOLD = 0.20
+    NEW_THRESHOLD  = 0.06
 
     def __init__(self) -> None:
         self._topics: list[Topic] = []

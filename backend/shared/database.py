@@ -117,6 +117,22 @@ async def get_db():
             await session.close()
 
 
+async def get_optional_db():
+    """Yields a DB session or None if the database is unavailable."""
+    try:
+        async with AsyncSessionLocal() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+            finally:
+                await session.close()
+    except Exception:
+        yield None
+
+
 async def create_tables():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

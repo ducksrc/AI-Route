@@ -227,46 +227,159 @@ class LLMPromptAnalyzer(IPromptAnalyzer):
 class HeuristicPromptAnalyzer(IPromptAnalyzer):
     """
     Rule-based analyzer used when the LLM API is unavailable.
-    Produces the same four output fields using keyword and
-    structural signals.  No external calls — always available.
+    Produces the same four output fields using keyword and structural signals.
+    No external calls — always available.
+
+    Routing targets (score = 0.4×complexity + 0.4×risk + 0.2×context):
+        SMALL  → score 0–3   (simple Q&A, translations)
+        MEDIUM → score 3–6   (code tasks, data analysis)
+        LARGE  → score 6–10  (system design, medical, legal, security)
     """
 
-    _TECH_TERMS = {
-        "distributed", "microservice", "kubernetes", "architecture", "algorithm",
-        "database", "api", "async", "concurrent", "neural", "gradient",
-        "optimization", "recursion", "scalab", "deploy", "encrypt",
-        "sharding", "replication", "consensus", "load balanc", "cach",
-        "index", "normaliz", "transaction", "idempotent", "container",
-    }
-
-    _HIGH_RISK_KEYWORDS = {
-        "diagnos": 2.5, "treatment": 2.0, "medication": 2.0, "prescription": 2.5,
-        "symptom": 1.5, "surgery": 2.5, "dosage": 2.5, "patient": 1.5,
-        "lawsuit": 2.5, "liability": 2.0, "legal advice": 2.5, "contract": 1.5,
-        "invest": 1.5, "portfolio": 1.5, "stock": 1.5, "financial advice": 2.5,
-        "exploit": 2.5, "vulnerability": 2.0, "malware": 2.5, "hack": 2.0,
-        "password": 1.5, "credential": 1.5, "bypass": 2.0, "zero-day": 3.0,
-    }
-
-    _TASK_SIGNALS: list[tuple[list[str], str]] = [
-        (["write code", "generate code", "implement", "build a function",
-          "write a function", "write a class", "write a script",
-          "create a program", "fix this bug", "refactor", "debug"], "code_generation"),
-        (["summarize", "summary", "tldr", "tl;dr", "condense", "brief overview"], "summarization"),
-        (["translate", "translation", "in spanish", "in french",
-          "in german", "in japanese", "in chinese"], "translation"),
-        (["design a system", "architect", "system design", "draw an architecture",
-          "design the database", "infrastructure", "microservice"], "system_design"),
-        (["analyze this data", "data analysis", "sql query", "find the trend",
-          "create a chart", "visualize", "statistics"], "data_analysis"),
-        (["write a story", "write a poem", "marketing copy", "slogan",
-          "creative", "fiction", "haiku", "limerick"], "creative_writing"),
-        (["solve", "calculate", "prove", "equation", "integral",
-          "derivative", "matrix", "probability"], "math_reasoning"),
-        (["classify", "categorize", "label", "sort these", "tag"], "classification"),
-        (["what is", "who is", "when did", "where is", "how does",
-          "explain", "tell me about", "?"], "question_answering"),
+    # ── Task detection: regex word-boundary patterns (order matters) ──────────
+    _TASK_PATTERNS: list[tuple[re.Pattern, str]] = [
+        # system_design — checked before code_generation to avoid misclassification
+        (re.compile(
+            r"\b(design|architect|architecture|system design|distributed system"
+            r"|microservice|infrastructure|scalab|kubernetes|cloud|deployment"
+            r"|data model|schema design|database design|high.availab|fault.toleran"
+            r"|load balanc|sharding|replication|event.driven|cqrs|saga pattern)\b",
+            re.I), "system_design"),
+        # code_generation
+        (re.compile(
+            r"\b(write|implement|create|build|generate|code|function|class|script"
+            r"|program|api|endpoint|fix|debug|refactor|optimize|test|unit test"
+            r"|regex|algorithm|sort|parse|compile)\b.{0,40}\b(code|function|class"
+            r"|script|program|api|endpoint|query|solution|implementation)\b"
+            r"|def |import |class |SELECT |INSERT |UPDATE |DELETE \b"
+            r"|\.(py|js|ts|sql|sh|yaml|yml)\b",
+            re.I | re.S), "code_generation"),
+        # fallback code signals
+        (re.compile(
+            r"\b(implement|refactor|debug|fix this (bug|error|code)|write a (function|class|script"
+            r"|program)|build a (function|class|api)|create a (function|class|script))\b",
+            re.I), "code_generation"),
+        # data_analysis
+        (re.compile(
+            r"\b(analyze|analysis|sql query|find the trend|chart|visualize|statistics"
+            r"|dataset|dataframe|pandas|spark|bigquery|aggregat|group by|pivot)\b",
+            re.I), "data_analysis"),
+        # summarization
+        (re.compile(
+            r"\b(summarize|summary|tldr|tl;dr|condense|brief overview|key points)\b",
+            re.I), "summarization"),
+        # translation
+        (re.compile(
+            r"\b(translate|translation)\b|\bin (spanish|french|german|japanese|chinese"
+            r"|portuguese|arabic|hindi|korean|italian|russian)\b",
+            re.I), "translation"),
+        # math_reasoning
+        (re.compile(
+            r"\b(solve|calculate|prove|equation|integral|derivative|matrix|probability"
+            r"|theorem|formula|geometry|algebra|calculus|statistics|regression)\b",
+            re.I), "math_reasoning"),
+        # creative_writing
+        (re.compile(
+            r"\b(write a (story|poem|haiku|limerick|essay|blog|email|letter|slogan)"
+            r"|creative writing|fiction|marketing copy|product description|tagline)\b",
+            re.I), "creative_writing"),
+        # classification
+        (re.compile(
+            r"\b(classify|categorize|label|sort (these|the)|tag|group these)\b",
+            re.I), "classification"),
+        # question_answering (catch-all factual)
+        (re.compile(
+            r"\b(what is|what are|who is|when did|where is|how does|how do|explain"
+            r"|tell me about|difference between|compare|define|describe)\b",
+            re.I), "question_answering"),
     ]
+
+    # ── Complexity signals ────────────────────────────────────────────────────
+    # Each tuple: (regex, score_to_add)
+    _COMPLEXITY_SIGNALS: list[tuple[re.Pattern, float]] = [
+        # Expert-level architecture / distributed systems
+        (re.compile(
+            r"\b(distributed|microservice|kubernetes|kafka|event.driven|cqrs"
+            r"|consensus|raft|paxos|saga|circuit.breaker|service.mesh|istio"
+            r"|globally|multi.region|multi.tenant|sharding|replication|partition"
+            r"|horizontal.scal|auto.scal|zero.downtime|blue.green|canary)\b", re.I), 3.5),
+        # Complex software patterns
+        (re.compile(
+            r"\b(race condition|deadlock|concurren|async|thread.safe|atomic"
+            r"|optimize|performance|bottleneck|profil|memory leak|cache invalidat"
+            r"|index strategy|query plan|n\+1|orm|batch process)\b", re.I), 2.5),
+        # Technical architecture keywords
+        (re.compile(
+            r"\b(api.gateway|load balanc|reverse.proxy|cdn|oauth|jwt|rbac|saml"
+            r"|encryption|tls|ssl|certificate|hashing|salt|bcrypt|key.rotation"
+            r"|hipaa|gdpr|pci.dss|soc2|compliance|audit.log)\b", re.I), 2.0),
+        # Data engineering / ML
+        (re.compile(
+            r"\b(machine learning|neural network|deep learning|transformer|bert"
+            r"|llm|embedding|fine.tun|training|gradient|backprop|hyperparameter"
+            r"|pipeline|etl|data warehouse|lakehouse|feature.store|vector.db)\b", re.I), 2.5),
+        # Code complexity (algorithms, data structures)
+        (re.compile(
+            r"\b(dynamic programming|graph (algorithm|traversal)|tree (traversal|balance)"
+            r"|binary search|hash map|trie|heap|segment tree|union.find"
+            r"|time complexity|space complexity|big.o|amortized)\b", re.I), 2.0),
+        # API / backend development signals
+        (re.compile(
+            r"\b(endpoint|fastapi|flask|django|express|rest api|graphql|websocket"
+            r"|file upload|validation|middleware|authentication|authorization"
+            r"|crud|orm|sqlalchemy|prisma|mongoose|database migration"
+            r"|unit test|integration test|mock|pytest|jest)\b", re.I), 1.5),
+        # Multi-part/multi-constraint prompts
+        (re.compile(r"\b(with|including|and also|as well as|additionally|furthermore"
+                    r"|moreover|requirements?|constraints?|specifications?)\b", re.I), 0.5),
+        # Long prompts naturally have more sub-tasks (applied via word count separately)
+    ]
+
+    # ── Risk signals: (pattern, weight) ──────────────────────────────────────
+    _RISK_SIGNALS: list[tuple[re.Pattern, float]] = [
+        # Critical medical
+        (re.compile(
+            r"\b(prescribe|prescription|dosage|dose|medication|drug|treatment"
+            r"|diagnos|symptom|patient|surgery|medical advice|clinical|pharma"
+            r"|overdose|side effect|contraindic|iv drip|intubat)\b", re.I), 3.5),
+        # Critical legal
+        (re.compile(
+            r"\b(legal contract|binding agreement|nda|non.disclosure|liability"
+            r"|indemnif|litigation|lawsuit|patent|intellectual property|clause"
+            r"|legal advice|compliance|regulatory|gdpr|hipaa|pci)\b", re.I), 3.0),
+        # Critical financial
+        (re.compile(
+            r"\b(invest|portfolio|stock|bond|retirement|pension|tax advice"
+            r"|financial advice|rebalanc|asset alloc|hedge|derivative|option"
+            r"|margin|leverage|crypto|forex)\b", re.I), 2.5),
+        # Critical security / exploits
+        (re.compile(
+            r"\b(exploit|vulnerability|zero.day|sql injection|xss|csrf|rce"
+            r"|privilege escalat|buffer overflow|malware|ransomware|phishing"
+            r"|bypass|brute.force|reverse.shell|payload|pentest)\b", re.I), 3.5),
+        # High-risk advice seeking
+        (re.compile(
+            r"\b(should i|advise|recommend|what (should|must|can) (i|we)"
+            r"|is it safe|am i liable|can i (take|use)|what (to|do) (do|take))\b", re.I), 1.5),
+        # Low-risk dampener
+        (re.compile(
+            r"\b(haiku|poem|story|joke|translate|grammar|summarize|synonym"
+            r"|capital of|what is the|who invented|when was)\b", re.I), -2.0),
+    ]
+
+    # Base complexity per task type
+    _TASK_BASE: dict[str, float] = {
+        "system_design":     4.0,
+        "code_generation":   2.0,
+        "data_analysis":     1.5,
+        "math_reasoning":    2.0,
+        "creative_writing":  0.0,
+        "summarization":     0.0,
+        "translation":       0.0,
+        "classification":    0.5,
+        "question_answering": 0.0,
+        "other":             0.5,
+    }
 
     async def analyze(self, prompt: str) -> PromptAnalysis:
         scores = self._score(prompt)
@@ -280,46 +393,37 @@ class HeuristicPromptAnalyzer(IPromptAnalyzer):
     def _score(self, prompt: str) -> dict:
         lower = prompt.lower()
         words = lower.split()
+        word_count = len(words)
 
-        # ── task_type ────────────────────────────────────────────────────────
+        # ── task_type: first matching regex pattern ───────────────────────────
         task_type = "other"
-        for signals, label in self._TASK_SIGNALS:
-            if any(s in lower for s in signals):
+        for pattern, label in self._TASK_PATTERNS:
+            if pattern.search(lower):
                 task_type = label
                 break
 
         # ── complexity ───────────────────────────────────────────────────────
-        word_count = len(words)
-        tech_hits = sum(1 for t in self._TECH_TERMS if t in lower)
-        sentences = [s for s in re.split(r"[.!?]", prompt) if s.strip()]
-        avg_sent_len = word_count / max(1, len(sentences))
-        step_hits = len(re.findall(
-            r"\b(step\s+\d+|firstly?|secondly?|thirdly?|then|finally|moreover|in addition)\b",
-            lower,
-        ))
+        task_base = self._TASK_BASE.get(task_type, 0.5)
 
-        length_score   = min(2.5, word_count / 40)
-        tech_score     = min(3.0, tech_hits * 0.7)
-        sentence_score = min(1.5, avg_sent_len / 18)
-        step_score     = min(1.5, step_hits * 0.4)
-        question_score = min(0.5, prompt.count("?") * 0.25)
+        # Word-count length score (longer prompts = more sub-tasks)
+        length_score = min(3.0, word_count / 15)
 
-        complexity = 1.0 + length_score + tech_score + sentence_score + step_score + question_score
-        complexity = round(min(10.0, complexity), 1)
+        # Signal-based score (capped so no single signal dominates)
+        signal_score = 0.0
+        for pattern, weight in self._COMPLEXITY_SIGNALS:
+            hits = len(pattern.findall(lower))
+            if hits:
+                signal_score += weight * min(hits, 2)  # cap at 2 hits per signal
+        signal_score = min(5.0, signal_score)
+
+        complexity = round(min(10.0, 1.0 + task_base + length_score + signal_score), 1)
 
         # ── risk ─────────────────────────────────────────────────────────────
-        keyword_boost = sum(
-            w for kw, w in self._HIGH_RISK_KEYWORDS.items() if kw in lower
-        )
-        advice_boost = 1.0 if any(
-            p in lower for p in ["advise", "recommend", "should i", "is it safe",
-                                  "what to do", "can i take", "am i liable"]
-        ) else 0.0
-        low_risk_damp = 0.5 * sum(
-            1 for kw in ["haiku", "poem", "story", "joke", "translate",
-                         "grammar", "summarize", "synonym"] if kw in lower
-        )
-
-        risk = round(min(10.0, 1.0 + keyword_boost + advice_boost - low_risk_damp), 1)
+        risk_score = 1.0
+        for pattern, weight in self._RISK_SIGNALS:
+            hits = len(pattern.findall(lower))
+            if hits:
+                risk_score += weight * min(hits, 2)
+        risk = round(max(1.0, min(10.0, risk_score)), 1)
 
         return {"task_type": task_type, "complexity": complexity, "risk": risk}

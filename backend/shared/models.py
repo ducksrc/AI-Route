@@ -82,12 +82,14 @@ class RouteResponse(BaseModel):
 class GenerateRequest(BaseModel):
     prompt: str
     user_id: Optional[str] = None
+    session_id: Optional[str] = None
     budget: Optional[str] = "medium"
     force_model: Optional[str] = None
 
 
 class GenerateResponse(BaseModel):
     request_id: UUID = Field(default_factory=uuid4)
+    session_id: Optional[str] = None
     response_text: str
     task_type: str
     selected_model: str

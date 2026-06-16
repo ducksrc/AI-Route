@@ -8,6 +8,7 @@ from shared.database import create_tables
 from shared.exceptions import GatewayException
 from apps.api_gateway.middleware.rate_limit import RateLimitMiddleware
 from apps.api_gateway.routers import analyze, route, generate, feedback, analytics
+from apps.api_gateway.routers import session as session_router
 
 settings = get_settings()
 
@@ -61,6 +62,7 @@ app.include_router(route.router)
 app.include_router(generate.router)
 app.include_router(feedback.router)
 app.include_router(analytics.router)
+app.include_router(session_router.router)
 
 
 @app.get("/health", tags=["Health"])

@@ -7,8 +7,9 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.models import GenerateRequest, GenerateResponse
-from shared.database import get_db, RequestORM, ResponseORM, RoutingDecisionORM
+from shared.database import get_optional_db, RequestORM, ResponseORM, RoutingDecisionORM
 from shared.exceptions import ProviderUnavailableError
+from shared.session_store import session_store, Turn
 from apps.api_gateway.dependencies import (
     get_analyze_use_case,
     get_route_use_case,
@@ -25,7 +26,7 @@ router = APIRouter(prefix="/api/v1", tags=["Generate"])
 @router.post("/generate", response_model=GenerateResponse, summary="Full end-to-end generation")
 async def generate(
     request: GenerateRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_optional_db),
     analyze_uc: AnalyzePromptUseCase = Depends(get_analyze_use_case),
     route_uc: RouteRequestUseCase = Depends(get_route_use_case),
     confidence_uc: EvaluateAndEscalateUseCase = Depends(get_confidence_use_case),
@@ -79,6 +80,22 @@ async def generate(
 
     total_latency_ms = int((time.monotonic() - start_wall) * 1000)
 
+    # ── Session history ───────────────────────────────────────────────────────
+    sid = request.session_id or session_store.new_session_id()
+    session = session_store.get_or_create(sid)
+    session.add_turn(Turn(
+        prompt=request.prompt,
+        response_text=final_response.text,
+        task_type=features.task_type,
+        selected_model=final_response.model,
+        tier=decision.tier.value,
+        complexity=features.complexity,
+        risk=features.risk,
+        confidence=confidence_result.score,
+        latency_ms=total_latency_ms,
+        cost_usd=final_response.cost_usd,
+    ))
+
     # ── Step 5: Persist ───────────────────────────────────────────────────────
     req_orm = RequestORM(
         id=request_id,
@@ -94,29 +111,30 @@ async def generate(
         escalated=was_escalated,
         created_at=datetime.utcnow(),
     )
-    db.add(req_orm)
-
-    resp_orm = ResponseORM(
-        request_id=request_id,
-        response_text=final_response.text,
-        escalated=was_escalated,
-    )
-    db.add(resp_orm)
-
-    routing_orm = RoutingDecisionORM(
-        request_id=request_id,
-        selected_model=final_response.model,
-        alternative_models=decision.alternatives,
-        routing_reason=decision.reason,
-        routing_score=decision.routing_score,
-    )
-    db.add(routing_orm)
-    await db.flush()
-    await db.commit()
+    try:
+        if db is not None:
+            db.add(req_orm)
+            db.add(ResponseORM(
+                request_id=request_id,
+                response_text=final_response.text,
+                escalated=was_escalated,
+            ))
+            db.add(RoutingDecisionORM(
+                request_id=request_id,
+                selected_model=final_response.model,
+                alternative_models=decision.alternatives,
+                routing_reason=decision.reason,
+                routing_score=decision.routing_score,
+            ))
+            await db.flush()
+            await db.commit()
+    except Exception:
+        pass  # DB unavailable — skip persistence, continue returning response
 
     # ── Step 6: Return ────────────────────────────────────────────────────────
     return GenerateResponse(
         request_id=request_id,
+        session_id=sid,
         response_text=final_response.text,
         task_type=features.task_type,
         selected_model=final_response.model,
@@ -141,7 +159,7 @@ def _sse(event: str, data) -> str:
 @router.post("/generate/stream", summary="Streaming end-to-end generation (SSE)")
 async def generate_stream(
     request: GenerateRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_optional_db),
     analyze_uc: AnalyzePromptUseCase = Depends(get_analyze_use_case),
     route_uc: RouteRequestUseCase = Depends(get_route_use_case),
     confidence_uc: EvaluateAndEscalateUseCase = Depends(get_confidence_use_case),
@@ -162,6 +180,10 @@ async def generate_stream(
         request_id = uuid.uuid4()
 
         try:
+            # ── Session + Topic context ───────────────────────────────────────
+            sid = request.session_id or session_store.new_session_id()
+            session = session_store.get_or_create(sid)
+
             # ── Step 1: Analyze ───────────────────────────────────────────────
             yield _sse("analyzing", None)
             features = await analyze_uc.execute(request.prompt)
@@ -171,6 +193,19 @@ async def generate_stream(
                 "risk": features.risk,
                 "estimated_tokens": features.estimated_tokens,
             }
+
+            # ── Topic detection (uses session's TopicManager) ─────────────────
+            topic_id = None
+            try:
+                from apps.api_gateway.dependencies import _xgb_router
+                enc = _xgb_router._encoder
+                emb = enc.encode(request.prompt)
+                topic = session.topic_manager.assign(emb, request.prompt)
+                topic_id = topic.id
+                # Also update the rolling session embedding
+                session.session_manager.update(emb)
+            except Exception:
+                pass  # Topic detection is best-effort
 
             # ── Step 2: Route ─────────────────────────────────────────────────
             yield _sse("routing", {"features": features_payload})
@@ -233,6 +268,23 @@ async def generate_stream(
 
             total_latency_ms = int((time.monotonic() - start_wall) * 1000)
 
+            # ── Session history ───────────────────────────────────────────────
+            sid = request.session_id or session_store.new_session_id()
+            session = session_store.get_or_create(sid)
+            session.add_turn(Turn(
+                prompt=request.prompt,
+                response_text=final_response.text,
+                task_type=features.task_type,
+                selected_model=final_response.model,
+                tier=decision.tier.value,
+                complexity=features.complexity,
+                risk=features.risk,
+                confidence=confidence_result.score,
+                latency_ms=total_latency_ms,
+                cost_usd=final_response.cost_usd,
+                topic_id=topic_id,
+            ))
+
             # ── Step 5: Persist ───────────────────────────────────────────────
             req_orm = RequestORM(
                 id=request_id,
@@ -248,25 +300,31 @@ async def generate_stream(
                 escalated=was_escalated,
                 created_at=datetime.utcnow(),
             )
-            db.add(req_orm)
-            db.add(ResponseORM(
-                request_id=request_id,
-                response_text=final_response.text,
-                escalated=was_escalated,
-            ))
-            db.add(RoutingDecisionORM(
-                request_id=request_id,
-                selected_model=final_response.model,
-                alternative_models=decision.alternatives,
-                routing_reason=decision.reason,
-                routing_score=decision.routing_score,
-            ))
-            await db.flush()
-            await db.commit()
+            try:
+                if db is not None:
+                    db.add(req_orm)
+                    db.add(ResponseORM(
+                        request_id=request_id,
+                        response_text=final_response.text,
+                        escalated=was_escalated,
+                    ))
+                    db.add(RoutingDecisionORM(
+                        request_id=request_id,
+                        selected_model=final_response.model,
+                        alternative_models=decision.alternatives,
+                        routing_reason=decision.reason,
+                        routing_score=decision.routing_score,
+                    ))
+                    await db.flush()
+                    await db.commit()
+            except Exception:
+                pass  # DB unavailable — skip persistence, continue streaming
 
             # ── Step 6: Complete ──────────────────────────────────────────────
             yield _sse("complete", {
                 "request_id": str(request_id),
+                "session_id": sid,
+                "topic_id": topic_id,
                 "features": features_payload,
                 "decision": {
                     **decision_payload,
@@ -284,7 +342,11 @@ async def generate_stream(
             })
 
         except Exception as exc:  # noqa: BLE001 — surface any failure to the client
-            await db.rollback()
+            if db is not None:
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
             yield _sse("error", {"message": str(exc)})
 
     return StreamingResponse(

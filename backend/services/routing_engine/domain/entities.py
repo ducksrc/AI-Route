@@ -12,15 +12,23 @@ class ModelTier(str, Enum):
 # ── Tier band boundaries (inclusive lower, exclusive upper) ───────────────────
 #   Score = 0.4 × complexity + 0.4 × risk + 0.2 × context_score
 #
-#   0.0 – 3.0  →  SMALL
-#   3.0 – 6.0  →  MEDIUM
-#   6.0 – 10.0 →  LARGE
+#   0.0 – 2.5  →  SMALL   (simple Q&A, translations, trivial tasks)
+#   2.5 – 4.5  →  MEDIUM  (code tasks, data analysis, moderate complexity)
+#   4.5 – 10.0 →  LARGE   (system design, medical, legal, security)
+#
+#   Overrides (applied before band lookup):
+#     risk >= 7.0        always forces LARGE
+#     complexity >= 8.0  always forces LARGE
 
 TIER_BANDS: list[tuple[float, float, ModelTier]] = [
-    (0.0, 3.0, ModelTier.SMALL),
-    (3.0, 6.0, ModelTier.MEDIUM),
-    (6.0, 10.01, ModelTier.LARGE),   # 10.01 so score==10 lands in LARGE
+    (0.0, 2.0, ModelTier.SMALL),
+    (2.0, 4.5, ModelTier.MEDIUM),
+    (4.5, 10.01, ModelTier.LARGE),
 ]
+
+# Thresholds that force LARGE regardless of composite score
+RISK_OVERRIDE_THRESHOLD: float = 7.0
+COMPLEXITY_OVERRIDE_THRESHOLD: float = 8.0
 
 # Tokens above this value saturate the context score at 10.0
 MAX_CONTEXT_TOKENS_FOR_SCORE: int = 20_000
@@ -81,11 +89,15 @@ class RoutingScore:
         score = round(0.4 * c + 0.4 * r + 0.2 * x, 3)
         score = max(0.0, min(10.0, score))
 
-        tier = ModelTier.LARGE  # default
-        for lo, hi, t in TIER_BANDS:
-            if lo <= score < hi:
-                tier = t
-                break
+        # Overrides: high risk OR high complexity alone always warrants LARGE
+        if r >= RISK_OVERRIDE_THRESHOLD or c >= COMPLEXITY_OVERRIDE_THRESHOLD:
+            tier = ModelTier.LARGE
+        else:
+            tier = ModelTier.LARGE  # default fallback
+            for lo, hi, t in TIER_BANDS:
+                if lo <= score < hi:
+                    tier = t
+                    break
 
         return cls(
             complexity=c,
