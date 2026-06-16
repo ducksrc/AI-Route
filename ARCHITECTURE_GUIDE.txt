@@ -1,0 +1,217 @@
+================================================================================
+ADAPTIVE AI GATEWAY — ARCHITECTURE GUIDE
+================================================================================
+
+This document covers the architectural decisions, folder structure, request
+lifecycle, clean architecture pattern used, and how to run the system.
+
+--------------------------------------------------------------------------------
+CLEAN ARCHITECTURE PATTERN
+--------------------------------------------------------------------------------
+
+Every service follows the same 3-layer structure:
+
+  domain/
+    entities.py    — Pure Python dataclasses/enums. No imports from outside
+                     the domain. These are the business objects.
+    interfaces.py  — Abstract base classes (ABCs). The domain defines WHAT
+                     it needs, never HOW it is implemented.
+
+  application/
+    use_cases.py   — Orchestration only. Accepts domain interfaces, calls them
+                     in order, returns domain entities. No HTTP, no SQL, no SDK.
+
+  infrastructure/
+    *.py           — Concrete implementations of the domain interfaces.
+                     This is where FastAPI, SQLAlchemy, Anthropic SDK, httpx live.
+
+WHY THIS MATTERS
+  The routing engine does not know if models are fetched from a database or
+  a hardcoded list. The prompt analyzer does not know if it uses Claude or GPT.
+  You can swap any infrastructure component by providing a new class that
+  implements the same interface. Tests can inject fakes without mocking HTTP.
+
+DEPENDENCY DIRECTION
+  infrastructure → application → domain
+  (outer layers depend on inner layers, never the reverse)
+
+--------------------------------------------------------------------------------
+COMPLETE FOLDER STRUCTURE
+--------------------------------------------------------------------------------
+
+  adaptive-ai-gateway/
+  ├── apps/
+  │   └── api_gateway/
+  │       ├── main.py                    FastAPI app, middleware wiring, lifespan
+  │       ├── dependencies.py            Dependency injection — creates use case instances
+  │       ├── middleware/
+  │       │   ├── auth.py                JWT token creation and validation helpers
+  │       │   └── rate_limit.py          Sliding-window in-memory rate limiter
+  │       └── routers/
+  │           ├── analyze.py             POST /api/v1/analyze
+  │           ├── route.py               POST /api/v1/route
+  │           ├── generate.py            POST /api/v1/generate  (full pipeline)
+  │           ├── feedback.py            POST /api/v1/feedback
+  │           └── analytics.py           GET  /api/v1/analytics*
+  │
+  ├── services/
+  │   ├── prompt_analyzer/               domain / application / infrastructure
+  │   ├── complexity_scorer/             domain / application / infrastructure
+  │   ├── risk_scorer/                   domain / application / infrastructure
+  │   ├── routing_engine/                domain / application / infrastructure
+  │   ├── confidence_evaluator/          domain / application / infrastructure
+  │   └── analytics/                     domain / application / infrastructure
+  │
+  ├── model_connectors/
+  │   ├── base.py                        BaseModelConnector ABC + LLMResponse dataclass
+  │   ├── openai_connector.py            AsyncOpenAI wrapper
+  │   ├── claude_connector.py            AsyncAnthropic wrapper
+  │   ├── gemini_connector.py            google-generativeai wrapper
+  │   ├── ollama_connector.py            httpx → Ollama REST API
+  │   ├── mistral_connector.py           Subclass of OllamaConnector
+  │   └── connector_factory.py           get_connector() / get_fallback_chain()
+  │
+  ├── shared/
+  │   ├── config.py                      Pydantic-settings (reads .env)
+  │   ├── models.py                      Pydantic request/response DTOs
+  │   ├── database.py                    SQLAlchemy async engine, ORM models, get_db()
+  │   └── exceptions.py                  Domain exceptions + HTTP helpers
+  │
+  ├── SERVICE_OVERVIEW.txt               What each service does (this project)
+  ├── ARCHITECTURE_GUIDE.txt             This file
+  ├── requirements.txt                   Python dependencies
+  └── .env.example                       Template for secrets
+
+--------------------------------------------------------------------------------
+REQUEST LIFECYCLE — /api/v1/generate
+--------------------------------------------------------------------------------
+
+  Client
+    │
+    ▼
+  RateLimitMiddleware   checks IP sliding window (60 req/min default)
+    │
+    ▼
+  POST /api/v1/generate
+    │
+    ├─1─▶ AnalyzePromptUseCase
+    │       LLMPromptAnalyzer → Claude API (or heuristic fallback)
+    │       Returns: task_type, domain, complexity, risk, estimated_tokens
+    │
+    ├─2─▶ RouteRequestUseCase
+    │       ScoringRoutingEngine.route(context)
+    │       Applies hard constraints (context window, risk gates)
+    │       Scores all eligible models with weighted formula
+    │       Returns: selected_model, routing_score, reason, alternatives
+    │
+    ├─3─▶ get_connector(selected_model).generate(prompt)
+    │       Calls the winning model's SDK
+    │       On failure: iterates get_fallback_chain() until one succeeds
+    │       Returns: LLMResponse (text, tokens, latency, cost)
+    │
+    ├─4─▶ EvaluateAndEscalateUseCase
+    │       HeuristicConfidenceEvaluator.evaluate(prompt, response, model)
+    │       Computes confidence score (0-100)
+    │       If score < threshold: escalates to next model and repeats
+    │       Returns: (final_response, confidence_result, was_escalated)
+    │
+    ├─5─▶ Persist to PostgreSQL
+    │       Writes RequestORM, ResponseORM, RoutingDecisionORM
+    │
+    └─6─▶ GenerateResponse returned to client
+
+TOTAL ADDED LATENCY (routing decision only): < 100ms
+TOTAL PIPELINE LATENCY: dominated by LLM inference time
+
+--------------------------------------------------------------------------------
+DATABASE SCHEMA
+--------------------------------------------------------------------------------
+
+  users             id, email, organization_id, hashed_password, role, created_at
+  requests          id, user_id, prompt, complexity_score, risk_score,
+                    selected_model, tokens, cost, latency_ms, confidence,
+                    escalated, created_at
+  responses         id, request_id, response_text, feedback_rating, escalated
+  routing_decisions id, request_id, selected_model, alternative_models (JSONB),
+                    routing_reason, routing_score, created_at
+  feedback          id, request_id, rating (1-5), comments, created_at
+  models            id, name, provider, tier, avg_cost_per_1k_tokens,
+                    avg_latency_ms, success_rate, is_active
+
+--------------------------------------------------------------------------------
+API ENDPOINTS
+--------------------------------------------------------------------------------
+
+  POST /api/v1/analyze        Analyze a prompt → complexity, risk, domain, tokens
+  POST /api/v1/route          Select best model for given scores + budget
+  POST /api/v1/generate       Full end-to-end: analyze → route → generate → evaluate
+  POST /api/v1/feedback       Submit 1-5 star rating for a completed request
+  GET  /api/v1/analytics      Dashboard: costs, latency, model distribution
+  GET  /api/v1/analytics/models  Model usage %
+  GET  /api/v1/analytics/costs   Cost per model
+  GET  /health                Health check
+  GET  /docs                  Swagger UI (auto-generated)
+
+--------------------------------------------------------------------------------
+HOW TO RUN
+--------------------------------------------------------------------------------
+
+  1. Copy .env.example to .env and fill in your API keys.
+
+  2. Start PostgreSQL and (optionally) Ollama:
+       docker-compose up -d postgres
+
+  3. Install dependencies:
+       pip install -r requirements.txt
+
+  4. Run the server from the project root:
+       uvicorn apps.api_gateway.main:app --reload --port 8000
+
+  5. Open Swagger UI:
+       http://localhost:8000/docs
+
+  6. Test the full pipeline:
+       curl -X POST http://localhost:8000/api/v1/generate \
+         -H "Content-Type: application/json" \
+         -d '{"prompt": "Write a Python function to reverse a linked list"}'
+
+--------------------------------------------------------------------------------
+ENVIRONMENT VARIABLES (key ones)
+--------------------------------------------------------------------------------
+
+  ANTHROPIC_API_KEY         Required for Prompt Analyzer (Claude) + Claude connector
+  OPENAI_API_KEY            Required for OpenAI connectors
+  GEMINI_API_KEY            Required for Gemini connectors
+  OLLAMA_BASE_URL           Default: http://localhost:11434 (free local models)
+  DATABASE_URL              PostgreSQL async URL
+  CONFIDENCE_RETURN_THRESHOLD  Default: 85.0
+  CONFIDENCE_RETRY_THRESHOLD   Default: 70.0
+  CONFIDENCE_ESCALATE_THRESHOLD  Default: 50.0
+  RATE_LIMIT_PER_MINUTE     Default: 60
+
+  If ANTHROPIC_API_KEY is missing, the Prompt Analyzer falls back to the
+  heuristic scorer automatically. The system will still route and generate
+  as long as at least one model connector has a valid API key (or Ollama runs).
+
+--------------------------------------------------------------------------------
+SCALING NOTES
+--------------------------------------------------------------------------------
+
+  Stateless services    Every service is stateless — all state lives in PostgreSQL
+                        or Redis. Scale horizontally with Kubernetes HPA.
+
+  Model registry        InMemoryModelRegistry is a stub. In production, replace
+                        it with a DB-backed registry that updates success_rate
+                        and avg_latency_ms from live telemetry.
+
+  Rate limiting         The in-memory sliding window in rate_limit.py works for
+                        a single instance. Replace with Redis + Lua script for
+                        multi-instance deployments.
+
+  Feedback loop         The feedback table is populated by POST /api/v1/feedback.
+                        A periodic job can read it and update model success_rate
+                        weights in the model registry for self-learning routing.
+
+================================================================================
+END OF ARCHITECTURE GUIDE
+================================================================================

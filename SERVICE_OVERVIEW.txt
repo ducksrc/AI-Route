@@ -1,0 +1,255 @@
+================================================================================
+ADAPTIVE AI GATEWAY — SERVICE OVERVIEW
+================================================================================
+
+This document explains what each of the 7 core services does, what problem
+it solves, and how it fits into the overall system.
+
+--------------------------------------------------------------------------------
+1. PROMPT ANALYZER SERVICE
+   Location: services/prompt_analyzer/
+--------------------------------------------------------------------------------
+
+PURPOSE
+  The entry point of the pipeline. Before spending a single dollar on inference,
+  we need to understand WHAT the user is asking. The Prompt Analyzer transforms
+  a raw text string into structured metadata.
+
+WHAT IT DOES
+  - Detects the task type  (code_generation, summarization, system_design, etc.)
+  - Identifies the domain  (medical, legal, finance, software, general, etc.)
+  - Scores complexity      (1-10 scale)
+  - Scores risk            (1-10 scale)
+  - Estimates token count  (using tiktoken)
+  - Derives a RiskLevel    (LOW / MEDIUM / HIGH)
+
+HOW IT WORKS
+  The infrastructure layer sends the prompt to Claude via the Anthropic API
+  using a tightly constrained system prompt that forces JSON output. If the
+  API call fails, a fast keyword-based heuristic fallback runs instead —
+  ensuring the gateway never blocks on analyzer failures.
+
+CLEAN ARCHITECTURE LAYERS
+  domain/         Pure Python entities (PromptAnalysis dataclass, RiskLevel enum)
+                  and the IPromptAnalyzer interface. Zero dependencies.
+  application/    AnalyzePromptUseCase — validates input, delegates to the
+                  domain interface, returns a domain entity.
+  infrastructure/ LLMPromptAnalyzer — concrete implementation that calls Claude.
+                  Also contains the heuristic fallback scorer.
+
+EXAMPLE OUTPUT
+  {
+    "task_type": "system_design",
+    "domain": "software",
+    "complexity": 8.4,
+    "risk": 4.0,
+    "estimated_tokens": 320,
+    "risk_level": "medium"
+  }
+
+--------------------------------------------------------------------------------
+2. COMPLEXITY SCORING SERVICE
+   Location: services/complexity_scorer/
+--------------------------------------------------------------------------------
+
+PURPOSE
+  Independently quantify how cognitively demanding a prompt is on a 1-10 scale.
+  A spelling-correction task scores ~2. Designing a distributed payments system
+  scores ~9. This score directly drives which model tier gets selected.
+
+WHAT IT DOES
+  - Counts technical terminology (algorithm, microservice, kubernetes, etc.)
+  - Measures sentence length and structure
+  - Detects multi-step reasoning patterns (first / then / finally / moreover)
+  - Applies domain-specific boosts (medical/legal prompts are harder)
+  - Returns a labeled score: simple / moderate / complex / expert
+
+HOW IT WORKS
+  Fully heuristic — no API call. The HeuristicComplexityScorer runs a set of
+  weighted regex rules and term-frequency checks, sums the signals, and clamps
+  to 1-10. This makes it millisecond-fast and free to run on every request.
+
+SCORING FORMULA
+  score = 1.0
+        + length_score      (0-2, based on word count / 50)
+        + tech_score        (0-3, based on technical term hits × 0.6)
+        + sentence_score    (0-2, based on avg words per sentence / 15)
+        + step_score        (0-2, multi-step pattern hits × 0.5)
+        + question_score    (0-1, number of question marks × 0.3)
+        + domain_boost      (0-1.5, per-domain constant)
+
+EXAMPLE OUTPUT
+  ComplexityScore(score=8.3, label="complex", signals={...})
+
+--------------------------------------------------------------------------------
+3. RISK SCORING SERVICE
+   Location: services/risk_scorer/
+--------------------------------------------------------------------------------
+
+PURPOSE
+  Measure the CONSEQUENCES of a wrong answer. A hallucination in a poem costs
+  nothing. A hallucination in medical dosage advice can kill someone.
+  Risk scoring ensures high-stakes prompts always get routed to capable models.
+
+RISK CATEGORIES
+  LOW     (1-3)  Translation, grammar fix, creative writing, summarization
+  MEDIUM  (4-6)  Code generation, business analysis, data science
+  HIGH    (7-10) Medical, legal, financial advice, cybersecurity, hacking
+
+HOW IT WORKS
+  KeywordRiskScorer starts from a domain base score (e.g. "medical" → 9.0),
+  then adds keyword boosts for high-risk terms (e.g. "diagnos" adds +2.5),
+  adds a boost if advice-seeking language is detected ("should I", "is it safe"),
+  and applies a dampening for explicitly low-risk request types.
+
+ROUTING IMPACT
+  - risk >= 7.0  → SMALL tier models are excluded from routing candidates
+  - risk >= 9.0  → ONLY LARGE tier models are eligible
+  This is a hard constraint, not a soft preference.
+
+EXAMPLE OUTPUT
+  RiskScore(score=9.0, category=HIGH, triggered_domains=["medical"], signals={...})
+
+--------------------------------------------------------------------------------
+4. ROUTING ENGINE SERVICE
+   Location: services/routing_engine/
+--------------------------------------------------------------------------------
+
+PURPOSE
+  The brain of the system. Given complexity, risk, token count, and budget,
+  select the single best model from all available candidates. Balance quality,
+  cost, latency, and reliability simultaneously.
+
+ROUTING FORMULA
+  routing_score =
+    0.40 × adjusted_quality        (tier-based quality estimate, risk-penalized)
+  + 0.25 × confidence_score        (historical success rate × 100)
+  + 0.15 × cost_contribution       (inverted cost × budget multiplier)
+  + 0.10 × latency_score           (inverted latency)
+  + 0.10 × history_score           (historical success rate × 100)
+
+HARD CONSTRAINTS (applied before scoring)
+  1. Context window: models whose max_context_tokens < estimated_tokens are excluded
+  2. Risk gate: risk >= 7 excludes SMALL tier; risk >= 9 forces LARGE only
+  3. Budget gate: "low" budget increases cost penalty weight 2×
+
+BUDGET MULTIPLIERS
+  low    → 2.0  (cost is twice as important → favors cheap local models)
+  medium → 1.0  (balanced)
+  high   → 0.3  (cost nearly ignored → quality wins)
+
+REGISTERED MODELS
+  SMALL:  llama3 (free), mistral (free)
+  MEDIUM: gemini-1.5-flash ($0.000075/1k), gpt-3.5-turbo ($0.0005/1k)
+  LARGE:  claude-sonnet-4-6 ($0.003/1k), gpt-4o ($0.005/1k), gemini-1.5-pro ($0.0035/1k)
+
+EXAMPLE OUTPUT
+  RoutingDecision(
+    selected_model="llama3",
+    provider="ollama",
+    tier=SMALL,
+    routing_score=91.2,
+    reason="best routing score for complexity=2.1, risk=1.5",
+    alternatives=[{"model":"gemini-1.5-flash","score":82.1}, ...]
+  )
+
+--------------------------------------------------------------------------------
+5. MULTI-MODEL PROVIDER LAYER
+   Location: model_connectors/
+--------------------------------------------------------------------------------
+
+PURPOSE
+  Abstract away every LLM provider behind a single interface so the routing
+  engine, confidence evaluator, and escalation logic never need to know which
+  SDK is being called.
+
+INTERFACE
+  Every connector implements BaseModelConnector.generate(prompt) → LLMResponse.
+  LLMResponse contains: text, model, provider, prompt_tokens, completion_tokens,
+  total_tokens, latency_ms, cost_usd.
+
+CONNECTORS
+  openai_connector.py    Uses openai.AsyncOpenAI — supports gpt-3.5-turbo, gpt-4o
+  claude_connector.py    Uses anthropic.AsyncAnthropic — claude-sonnet-4-6
+  gemini_connector.py    Uses google.generativeai — gemini-1.5-flash, gemini-1.5-pro
+  ollama_connector.py    Uses httpx to call Ollama REST API — llama3, any local model
+  mistral_connector.py   Subclass of OllamaConnector for the Mistral model
+
+RESILIENCE
+  All connectors wrap their API call with tenacity retry logic:
+  3 attempts, exponential backoff (0.5s → 1s → 2s).
+  If all retries fail, ProviderUnavailableError is raised and the generate
+  router tries the next model in the fallback chain.
+
+FACTORY
+  connector_factory.py   get_connector(model_name) returns the right instance.
+                         get_fallback_chain(model_name) returns ordered fallbacks.
+
+--------------------------------------------------------------------------------
+6. CONFIDENCE EVALUATION SERVICE
+   Location: services/confidence_evaluator/
+--------------------------------------------------------------------------------
+
+PURPOSE
+  After a response is generated, evaluate HOW CONFIDENT we should be in it
+  before returning it to the user. If confidence is too low, escalate to a
+  better model automatically.
+
+ESCALATION POLICY
+  score > 85  → RETURN     (send response to user immediately)
+  70-85       → RETRY      (re-run on the same model)
+  50-70       → ESCALATE   (route to next tier up in hierarchy)
+  < 50        → HUMAN_REVIEW (flag for manual review, still return response)
+
+ESCALATION HIERARCHY
+  llama3 → gemini-1.5-flash → claude-sonnet-4-6
+
+HOW CONFIDENCE IS MEASURED (HeuristicConfidenceEvaluator)
+  1. Model tier base score  (llama3=70, gemini-flash=78, claude-sonnet=88, gpt-4o=87)
+  2. Uncertainty phrase penalty  (-5 per hit: "I'm not sure", "I cannot confirm", etc.)
+  3. Hallucination risk penalty  (-3 per hit: year claims, unverified statistics)
+  4. Response length penalty     (-15 if < 20 words, -5 if < 50 words)
+  5. Structure bonus             (+3 for code blocks, +2 for headers, +2 for numbered lists)
+
+EXAMPLE
+  Initial model: llama3 (base=70)
+  Response has 1 uncertainty phrase (-5) and 30 words (+0)
+  Final score = 65 → action = ESCALATE → re-run on gemini-1.5-flash
+  New score = 84 → action = RETRY → re-run on gemini-1.5-flash again
+  New score = 91 → action = RETURN → deliver to user
+
+--------------------------------------------------------------------------------
+7. ANALYTICS SERVICE
+   Location: services/analytics/
+--------------------------------------------------------------------------------
+
+PURPOSE
+  Collect and expose metrics about every request so teams can understand
+  costs, model performance, routing accuracy, and escalation rates.
+
+WHAT IT TRACKS
+  Per request: complexity, risk, selected_model, tokens, cost, latency,
+               confidence, escalated (boolean)
+  Aggregated:  total_requests, avg_complexity, avg_risk, avg_confidence,
+               avg_latency_ms, total_cost_usd, escalation_rate,
+               model_distribution (% per model), cost_summary (per model)
+
+API ENDPOINTS
+  GET /api/v1/analytics          Full dashboard stats (default: last 30 days)
+  GET /api/v1/analytics/models   Model usage distribution
+  GET /api/v1/analytics/costs    Cost breakdown per model
+
+STORAGE
+  PostgresAnalyticsRepository reads directly from the requests and
+  routing_decisions tables using aggregation queries (COUNT, AVG, SUM, GROUP BY).
+  In a production system this would fan out to a data warehouse (BigQuery,
+  Redshift) via the Kafka analytics bus described in the TDD.
+
+KEY METRIC EXAMPLE
+  Without gateway: $12,000/month (all GPT-4o)
+  With gateway:    $4,200/month  (65% routed to free/cheap local models)
+  Savings:         65%
+
+================================================================================
+END OF SERVICE OVERVIEW
+================================================================================
