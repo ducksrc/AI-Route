@@ -110,6 +110,7 @@ async def generate(
     )
     db.add(routing_orm)
     await db.flush()
+    await db.commit()
 
     # ── Step 6: Return ────────────────────────────────────────────────────────
     return GenerateResponse(

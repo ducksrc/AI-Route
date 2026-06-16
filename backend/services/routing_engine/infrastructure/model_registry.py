@@ -13,15 +13,6 @@ class InMemoryModelRegistry(IModelRegistry):
     _MODELS: List[ModelCandidate] = [
         # ── SMALL tier  (GitHub Models — free via PAT) ───────────────────────
         ModelCandidate(
-            name="gpt-4o-mini",
-            provider="openai",
-            tier=ModelTier.SMALL,
-            cost_per_1k_tokens=0.000150,
-            avg_latency_ms=800,
-            historical_success_rate=0.93,
-            max_context_tokens=128_000,
-        ),
-        ModelCandidate(
             name="meta-llama-3-3-70b",
             provider="openai",
             tier=ModelTier.SMALL,

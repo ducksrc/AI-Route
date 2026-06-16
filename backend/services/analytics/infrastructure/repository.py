@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Any
+import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, text
 
@@ -15,13 +16,15 @@ class PostgresAnalyticsRepository(IAnalyticsRepository):
     no separate event store is required for the hackathon scope.
     """
 
+    _logger = logging.getLogger(__name__)
+
     def __init__(self, db: AsyncSession):
         self._db = db
 
     async def record_event(self, event: AnalyticsEvent) -> None:
         # In production: write to Kafka / event store.
-        # Here we log the event for observability (already captured in requests table).
-        pass
+        # Events are already captured in the requests table via the generate endpoint.
+        self._logger.debug("analytics event: type=%s request_id=%s", event.event_type, event.request_id)
 
     async def get_stats(self, days: int = 30) -> RequestStats:
         since = datetime.utcnow() - timedelta(days=days)

@@ -8,7 +8,7 @@ from model_connectors.base import LLMResponse
 
 
 class MistralConnector(OllamaConnector):
-    provider = "mistral"
+    provider = "ollama"
 
     def __init__(self, model: Optional[str] = None):
         super().__init__(model=model or "mistral")

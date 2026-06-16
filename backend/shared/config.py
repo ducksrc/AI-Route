@@ -8,13 +8,16 @@ class Settings(BaseSettings):
     APP_NAME: str = "Adaptive AI Gateway"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = False
-    SECRET_KEY: str = "change-me-in-production"
+    SECRET_KEY: str  # Must be set via environment variable — no default allowed
 
     # Database
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:password@localhost:5432/adaptive_gateway"
+    DATABASE_URL: str  # Must be set via environment variable — no default allowed
 
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
+
+    # CORS
+    CORS_ORIGINS: str = "http://localhost:5173"
 
     # OpenAI / GitHub Models
     OPENAI_API_KEY: Optional[str] = None

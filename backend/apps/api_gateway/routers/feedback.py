@@ -35,6 +35,7 @@ async def submit_feedback(
     )
     db.add(fb)
     await db.flush()
+    await db.commit()
 
     return FeedbackResponse(
         id=feedback_id,

@@ -54,8 +54,3 @@ class SessionManager:
         """Clear all history (start new session)."""
         self._history.clear()
         self._turn_count = 0
-
-    def reset(self) -> None:
-        """Reset session to initial state (new conversation)."""
-        self._session_embedding = np.zeros(self.DIM, dtype=np.float32)
-        self._turn_count        = 0

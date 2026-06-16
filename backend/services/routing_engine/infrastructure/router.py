@@ -154,4 +154,6 @@ class AdaptiveRoutingEngine(IRoutingEngine):
                 return self._selector.select(tier, context, candidates)
         # Last resort: any active model
         all_models = self._registry.get_active_models()
+        if not all_models:
+            raise RuntimeError("No active models available in the registry")
         return all_models[0]
