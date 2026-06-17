@@ -1,8 +1,12 @@
 {
   "name": "adaptive-ai-gateway-ui",
-  "private": true,
   "version": "1.0.0",
+  "private": true,
+  "description": "",
+  "license": "ISC",
+  "author": "",
   "type": "module",
+  "main": "postcss.config.js",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

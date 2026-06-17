@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import List
+from typing import List, Optional
 from enum import Enum
 
 
@@ -36,6 +36,11 @@ class ModelCandidate:
     historical_success_rate: float   # 0.0 – 1.0
     max_context_tokens: int = 8_192
 
+    # Task categories this model is well suited for (matches the analyzer's
+    # task_type labels). An empty list means the model is a generalist and is
+    # eligible for every task type.
+    task_types: List[str] = field(default_factory=list)
+
     # Filled in during scoring
     routing_score: float = 0.0
 
@@ -51,6 +56,7 @@ class RoutingContext:
     risk: float              # 1.0 – 10.0
     estimated_tokens: int    # raw token count
     budget: str = "medium"   # low / medium / high  (used by model selector)
+    task_type: Optional[str] = None   # analyzer task category (used to filter candidates)
 
     @property
     def context_score(self) -> float:

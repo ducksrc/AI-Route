@@ -1,34 +1,58 @@
 """
-Text Encoder (TF-IDF + SVD)
-============================
-Produces 384-dimensional L2-normalised vectors using scikit-learn only.
+Text Encoder (MiniLM)
+=====================
+Produces 384-dimensional L2-normalised sentence embeddings using the real
+``sentence-transformers/all-MiniLM-L6-v2`` weights shipped locally under
+``backend/minilm`` (raw HuggingFace transformers format).
 
-No network access required — the vectoriser is fit lazily on the first
-batch of texts (training data) and reused for all subsequent calls.
+Embeddings are computed with mean pooling over the last hidden state
+(masked by the attention mask), matching the sentence-transformers recipe,
+followed by L2 normalisation.
 
-Drop-in replacement for the MiniLM encoder: same API, same output shape.
+No network access is required — the model is loaded from local disk.
 """
 
-import pickle
 from pathlib import Path
 
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.decomposition import TruncatedSVD
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import Normalizer
+import torch
+from transformers import AutoModel, AutoTokenizer
 
 DIM = 384
-_VECTORISER_PATH = Path(__file__).parent / "models" / "tfidf_encoder.pkl"
+_MAX_TOKENS = 256
+
+# Local model directory candidates (raw transformers format).
+_THIS_DIR = Path(__file__).resolve().parent
+_MODEL_CANDIDATES = [
+    _THIS_DIR.parent / "minilm",          # backend/minilm
+    _THIS_DIR / "models" / "minilm",      # backend/router/models/minilm
+]
+
+
+def _resolve_model_path() -> Path:
+    for candidate in _MODEL_CANDIDATES:
+        if (candidate / "config.json").exists():
+            return candidate
+    raise FileNotFoundError(
+        "Local MiniLM weights not found. Expected a transformers model "
+        f"directory at one of: {[str(p) for p in _MODEL_CANDIDATES]}"
+    )
+
+
+def _mean_pool(last_hidden_state: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
+    """Mean-pool token embeddings using the attention mask."""
+    mask = attention_mask.unsqueeze(-1).to(last_hidden_state.dtype)
+    summed = (last_hidden_state * mask).sum(dim=1)
+    counts = mask.sum(dim=1).clamp(min=1e-9)
+    return summed / counts
 
 
 class MiniLMEncoder:
     """
-    Singleton TF-IDF + SVD encoder.
+    Singleton MiniLM sentence encoder.
 
-    First call to encode_batch() with fit=True fits the pipeline on the
-    supplied texts. All subsequent calls transform using the fitted pipeline.
-    Persists to disk so inference doesn't need to refit.
+    Loads the local transformer once and reuses it for all calls. Output is a
+    384-dimensional float32 L2-normalised vector per input string.
     """
 
     _instance: "MiniLMEncoder | None" = None
@@ -36,49 +60,38 @@ class MiniLMEncoder:
     def __new__(cls) -> "MiniLMEncoder":
         if cls._instance is None:
             inst = super().__new__(cls)
-            inst._pipeline: Pipeline | None = None
-            inst._fitted = False
-            # Load pre-fitted pipeline if it exists (inference mode)
-            if _VECTORISER_PATH.exists():
-                with open(_VECTORISER_PATH, "rb") as f:
-                    inst._pipeline = pickle.load(f)
-                inst._fitted = True
-                print(f"[encoder] Loaded TF-IDF+SVD from {_VECTORISER_PATH}")
+            model_path = _resolve_model_path()
+            inst._device = torch.device("cpu")
+            inst._tokenizer = AutoTokenizer.from_pretrained(str(model_path))
+            inst._model = AutoModel.from_pretrained(str(model_path))
+            inst._model.to(inst._device)
+            inst._model.eval()
+            print(f"[encoder] Loaded MiniLM from {model_path}")
             cls._instance = inst
         return cls._instance
 
-    def _build_pipeline(self) -> Pipeline:
-        return Pipeline([
-            ("tfidf", TfidfVectorizer(
-                analyzer="word",
-                ngram_range=(1, 2),
-                max_features=50_000,
-                sublinear_tf=True,
-                min_df=1,
-            )),
-            ("svd", TruncatedSVD(n_components=DIM, random_state=42)),
-            ("norm", Normalizer(norm="l2")),
-        ])
+    @torch.inference_mode()
+    def _embed(self, texts: list[str]) -> np.ndarray:
+        encoded = self._tokenizer(
+            texts,
+            padding=True,
+            truncation=True,
+            max_length=_MAX_TOKENS,
+            return_tensors="pt",
+        ).to(self._device)
+
+        output = self._model(**encoded)
+        pooled = _mean_pool(output.last_hidden_state, encoded["attention_mask"])
+        pooled = torch.nn.functional.normalize(pooled, p=2, dim=1)
+        return pooled.cpu().numpy().astype(np.float32)
 
     def fit(self, texts: list[str]) -> None:
-        """Fit the pipeline on training texts and save to disk."""
-        print(f"[encoder] Fitting TF-IDF+SVD on {len(texts)} texts → {DIM} dims…")
-        self._pipeline = self._build_pipeline()
-        self._pipeline.fit(texts)
-        self._fitted = True
-        _VECTORISER_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with open(_VECTORISER_PATH, "wb") as f:
-            pickle.dump(self._pipeline, f)
-        print(f"[encoder] Saved to {_VECTORISER_PATH}")
+        """No-op — kept for API compatibility (MiniLM is pre-trained)."""
+        return None
 
     def encode(self, text: str) -> np.ndarray:
-        """
-        Encode a single string to a (384,) float32 L2-normalised vector.
-        Raises RuntimeError if not yet fitted.
-        """
-        if not self._fitted or self._pipeline is None:
-            raise RuntimeError("Encoder not fitted. Call encode_batch() on training data first.")
-        return self._pipeline.transform([text]).astype(np.float32)[0]
+        """Encode a single string to a (384,) float32 L2-normalised vector."""
+        return self._embed([text])[0]
 
     def encode_batch(self, texts: list[str], fit: bool = False) -> np.ndarray:
         """
@@ -86,11 +99,11 @@ class MiniLMEncoder:
 
         Args:
             texts: Input strings.
-            fit:   If True, fit the pipeline first (used during training).
+            fit:   Ignored (MiniLM is pre-trained); kept for API compatibility.
 
         Returns:
             np.ndarray of shape (N, 384), dtype float32.
         """
-        if fit or not self._fitted:
-            self.fit(texts)
-        return self._pipeline.transform(texts).astype(np.float32)
+        if not texts:
+            return np.zeros((0, DIM), dtype=np.float32)
+        return self._embed(list(texts))

@@ -186,7 +186,7 @@ def main() -> None:
 
     _print_section("Adaptive AI Gateway — Router Training")
     print(f"  Training examples : {len(TRAINING_DATA)}")
-    print(f"  Labels            : small_model | medium_model | large_model")
+    print(f"  Labels            : task_type (10 categories)")
 
     # Distribution summary
     from collections import Counter

@@ -54,6 +54,23 @@ _MAX_COST_PER_1K    = 0.005   # gpt-4o — used for normalisation
 _MAX_LATENCY_MS     = 5_000   # used for normalisation
 
 
+def _matches_task(model: ModelCandidate, task_type: str | None) -> bool:
+    """A model matches if it is a generalist (no task_types) or lists the task."""
+    if not task_type or not model.task_types:
+        return True
+    return task_type in model.task_types
+
+
+def _filter_by_task(
+    models: List[ModelCandidate], task_type: str | None
+) -> List[ModelCandidate]:
+    """Keep only models eligible for the task; fall back to all if none match."""
+    if not task_type:
+        return models
+    eligible = [m for m in models if _matches_task(m, task_type)]
+    return eligible or models
+
+
 def _model_selection_score(m: ModelCandidate, weights: dict[str, float]) -> float:
     norm_cost    = m.cost_per_1k_tokens / _MAX_COST_PER_1K
     norm_latency = m.avg_latency_ms / _MAX_LATENCY_MS
@@ -64,15 +81,20 @@ def _model_selection_score(m: ModelCandidate, weights: dict[str, float]) -> floa
     )
 
 
-def _reason(routing_score: RoutingScore, winner: ModelCandidate) -> str:
+def _reason(routing_score: RoutingScore, winner: ModelCandidate, context: RoutingContext) -> str:
     parts = [
         f"score={routing_score.score:.2f} "
         f"(complexity×0.4={0.4 * routing_score.complexity:.2f}, "
         f"risk×0.4={0.4 * routing_score.risk:.2f}, "
         f"context×0.2={0.2 * routing_score.context_score:.2f})",
-        f"tier={routing_score.tier.value}",
-        f"selected={winner.name} (success_rate={winner.historical_success_rate:.0%})",
     ]
+    if context.task_type:
+        parts.append(f"task={context.task_type}")
+    if winner.tier != routing_score.tier:
+        parts.append(f"tier={winner.tier.value} (score tier {routing_score.tier.value} → task-capable {winner.tier.value})")
+    else:
+        parts.append(f"tier={winner.tier.value}")
+    parts.append(f"selected={winner.name} (success_rate={winner.historical_success_rate:.0%})")
     return " | ".join(parts)
 
 
@@ -116,13 +138,16 @@ class AdaptiveRoutingEngine(IRoutingEngine):
     async def route(self, context: RoutingContext) -> RoutingDecision:
         routing_score = RoutingScore.compute(context)
         winner = self._pick_model(routing_score.tier, context)
+        winner_tier = winner.tier
 
-        # Build alternatives list (one per tier, excluding winner)
+        # Build alternatives list (one per tier, excluding the winner's tier)
         alternatives: list[dict] = []
         for tier in ModelTier:
-            if tier == routing_score.tier:
+            if tier == winner_tier:
                 continue
-            tier_models = self._registry.get_models_by_tier(tier)
+            tier_models = _filter_by_task(
+                self._registry.get_models_by_tier(tier), context.task_type
+            )
             if tier_models:
                 best = self._selector.select(tier, context, tier_models)
                 alternatives.append({
@@ -137,21 +162,44 @@ class AdaptiveRoutingEngine(IRoutingEngine):
         return RoutingDecision(
             selected_model=winner.name,
             provider=winner.provider,
-            tier=routing_score.tier,
+            tier=winner_tier,
             routing_score=routing_score.score,
             complexity_component=round(0.4 * routing_score.complexity, 3),
             risk_component=round(0.4 * routing_score.risk, 3),
             context_component=round(0.2 * routing_score.context_score, 3),
-            reason=_reason(routing_score, winner),
+            reason=_reason(routing_score, winner, context),
             alternatives=alternatives,
         )
 
     def _pick_model(self, target_tier: ModelTier, context: RoutingContext) -> ModelCandidate:
-        """Try the target tier first; escalate if it is empty or all filtered out."""
-        for tier in [target_tier] + _ESCALATION[target_tier]:
-            candidates = self._registry.get_models_by_tier(tier)
+        """
+        Pick the best model for the task.
+
+        1. Prefer a tier that actually has a model capable of the task type,
+           starting at the target tier and escalating outward.
+        2. If no tier lists the task, fall back to the best generalist in the
+           target tier (or the next non-empty tier).
+        """
+        tier_order = [target_tier] + _ESCALATION[target_tier]
+
+        # Pass 1 — strict task-capability match (no generalist fallback)
+        if context.task_type:
+            for tier in tier_order:
+                strict = [
+                    m for m in self._registry.get_models_by_tier(tier)
+                    if context.task_type in m.task_types
+                ]
+                if strict:
+                    return self._selector.select(tier, context, strict)
+
+        # Pass 2 — generalist fallback within the first non-empty tier
+        for tier in tier_order:
+            candidates = _filter_by_task(
+                self._registry.get_models_by_tier(tier), context.task_type
+            )
             if candidates:
                 return self._selector.select(tier, context, candidates)
+
         # Last resort: any active model
         all_models = self._registry.get_active_models()
         if not all_models:

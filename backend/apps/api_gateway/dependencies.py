@@ -57,6 +57,11 @@ def get_route_use_case() -> RouteRequestUseCase:
     return RouteRequestUseCase(_routing_engine)
 
 
+def get_model_registry() -> InMemoryModelRegistry:
+    """Returns the singleton model registry (catalog of routable models)."""
+    return _model_registry
+
+
 def get_xgb_router() -> _RouterInference:
     """Returns the singleton XGBoost router for direct routing decisions."""
     return _xgb_router

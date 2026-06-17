@@ -17,7 +17,10 @@ class ClaudeConnector(BaseModelConnector):
 
     def __init__(self, model: Optional[str] = None):
         self.model_name = model or settings.ANTHROPIC_MODEL
-        self._client = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
+        client_kwargs = {"api_key": settings.ANTHROPIC_API_KEY}
+        if settings.ANTHROPIC_BASE_URL:
+            client_kwargs["base_url"] = settings.ANTHROPIC_BASE_URL
+        self._client = AsyncAnthropic(**client_kwargs)
 
     @retry(
         stop=stop_after_attempt(3),

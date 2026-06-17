@@ -13,10 +13,12 @@ from apps.api_gateway.dependencies import (
     get_analyze_use_case,
     get_route_use_case,
     get_confidence_use_case,
+    get_xgb_router,
 )
 from services.prompt_analyzer.application.use_cases import AnalyzePromptUseCase
 from services.routing_engine.application.use_cases import RouteRequestUseCase
 from services.confidence_evaluator.application.use_cases import EvaluateAndEscalateUseCase
+from router.infer import RouterInference
 from model_connectors.connector_factory import get_connector, get_fallback_chain
 
 router = APIRouter(prefix="/api/v1", tags=["Generate"])
@@ -29,6 +31,7 @@ async def generate(
     analyze_uc: AnalyzePromptUseCase = Depends(get_analyze_use_case),
     route_uc: RouteRequestUseCase = Depends(get_route_use_case),
     confidence_uc: EvaluateAndEscalateUseCase = Depends(get_confidence_use_case),
+    xgb_router: RouterInference = Depends(get_xgb_router),
 ) -> GenerateResponse:
     """
     Full pipeline:
@@ -44,6 +47,8 @@ async def generate(
 
     # ── Step 1: Analyze ───────────────────────────────────────────────────────
     features = await analyze_uc.execute(request.prompt)
+    # Task type is predicted by the local MiniLM + XGBoost classifier.
+    task_type = xgb_router.classify(request.prompt)["task_type"]
 
     # ── Step 2: Route ─────────────────────────────────────────────────────────
     decision = await route_uc.execute(
@@ -51,15 +56,16 @@ async def generate(
         risk=features.risk,
         estimated_tokens=features.estimated_tokens,
         budget=request.budget or "medium",
+        task_type=task_type,
     )
     selected_model = request.force_model or decision.selected_model
 
     # ── Step 3: Generate (with fallback chain) ────────────────────────────────
     llm_response = None
-    connector = get_connector(selected_model)
     try:
+        connector = get_connector(selected_model)
         llm_response = await connector.generate(request.prompt)
-    except (ProviderUnavailableError, Exception):
+    except Exception:
         for fallback in get_fallback_chain(selected_model):
             try:
                 llm_response = await fallback.generate(request.prompt)
@@ -118,7 +124,7 @@ async def generate(
     return GenerateResponse(
         request_id=request_id,
         response_text=final_response.text,
-        task_type=features.task_type,
+        task_type=task_type,
         selected_model=final_response.model,
         provider=final_response.provider,
         tier=decision.tier.value,
@@ -145,6 +151,7 @@ async def generate_stream(
     analyze_uc: AnalyzePromptUseCase = Depends(get_analyze_use_case),
     route_uc: RouteRequestUseCase = Depends(get_route_use_case),
     confidence_uc: EvaluateAndEscalateUseCase = Depends(get_confidence_use_case),
+    xgb_router: RouterInference = Depends(get_xgb_router),
 ) -> StreamingResponse:
     """
     Same pipeline as POST /generate, but streamed as Server-Sent Events so the
@@ -165,20 +172,22 @@ async def generate_stream(
             # ── Step 1: Analyze ───────────────────────────────────────────────
             yield _sse("analyzing", None)
             features = await analyze_uc.execute(request.prompt)
+            task_type = xgb_router.classify(request.prompt)["task_type"]
             features_payload = {
-                "task_type": features.task_type,
+                "task_type": task_type,
                 "complexity": features.complexity,
                 "risk": features.risk,
                 "estimated_tokens": features.estimated_tokens,
             }
 
-            # ── Step 2: Route ─────────────────────────────────────────────────
+            # ── Step 2: Route ─────────────────────────────────────────
             yield _sse("routing", {"features": features_payload})
             decision = await route_uc.execute(
                 complexity=features.complexity,
                 risk=features.risk,
                 estimated_tokens=features.estimated_tokens,
                 budget=request.budget or "medium",
+                task_type=task_type,
             )
             selected_model = request.force_model or decision.selected_model
             decision_payload = {
@@ -196,10 +205,10 @@ async def generate_stream(
             })
 
             llm_response = None
-            connector = get_connector(selected_model)
             try:
+                connector = get_connector(selected_model)
                 llm_response = await connector.generate(request.prompt)
-            except (ProviderUnavailableError, Exception):
+            except Exception:
                 for fallback in get_fallback_chain(selected_model):
                     try:
                         llm_response = await fallback.generate(request.prompt)

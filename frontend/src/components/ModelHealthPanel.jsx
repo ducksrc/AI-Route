@@ -87,6 +87,20 @@ function ModelCard({ model }) {
         </div>
       </div>
 
+      {/* Task types */}
+      {model.task_types?.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1">
+          {model.task_types.map(t => (
+            <span
+              key={t}
+              className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/60 text-slate-400 border border-slate-700"
+            >
+              {t.replace(/_/g, ' ')}
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Footer */}
       <div className="mt-3 flex items-center gap-1.5 text-xs text-green-400">
         <CheckCircle2 size={11} />
@@ -101,7 +115,9 @@ export default function ModelHealthPanel() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    getModels().then(d => { setModels(d); setLoading(false) })
+    getModels()
+      .then(d => { setModels(d); setLoading(false) })
+      .catch(() => { setModels([]); setLoading(false) })
   }, [])
 
   if (loading) {
@@ -121,7 +137,7 @@ export default function ModelHealthPanel() {
         <h1 className="text-2xl font-bold text-white">
           Model <span className="neon-cyan">Registry</span>
         </h1>
-        <p className="text-slate-500 text-sm mt-1">7 models across 3 tiers — all online</p>
+        <p className="text-slate-500 text-sm mt-1">{models.length} models across 3 tiers — all online</p>
       </div>
 
       {/* Tier summary */}

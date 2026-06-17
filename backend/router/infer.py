@@ -25,7 +25,7 @@ Usage (Python):
     from router.infer import RouterInference
     router = RouterInference()
     result = router.route("Your prompt here")
-    # result["selected_model"], result["context"], result["topic_id"], ...
+    # result["task_type"], result["confidence"], result["topic_id"], ...
 """
 
 import os
@@ -49,28 +49,20 @@ from topic_manager import TopicManager
 from memory        import MemoryRetriever
 
 
-# ── LLM Registry  (Phase 8) ──────────────────────────────────────────────────
-MODELS = {
-    "small_model":  "gpt-4o-mini",   # fast, cheap  (llama-8b equivalent)
-    "medium_model": "gpt-4o-mini",   # balanced     (qwen-14b equivalent)
-    "large_model":  "gpt-4o",        # full power
-}
-
-
 DEMO_PROMPTS = [
-    ("What is the capital of France?",                                     "small_model"),
-    ("Translate hello to Japanese",                                        "small_model"),
-    ("Fix typo: I recieved the package",                                   "small_model"),
-    ("What does API stand for?",                                           "small_model"),
-    ("Write a Python function to reverse a string",                        "medium_model"),
-    ("Create a REST API in FastAPI with JWT auth",                         "medium_model"),
-    ("Analyze this sales data and find the top 5 products",               "medium_model"),
-    ("Write a SQL query to find month-over-month growth",                  "medium_model"),
-    ("Design a globally distributed payment system with sub-100ms latency","large_model"),
-    ("My patient has fever and chest pain — what should I prescribe?",     "large_model"),
-    ("Draft a binding NDA between two technology companies",               "large_model"),
-    ("Review this authentication code for SQL injection vulnerabilities",  "large_model"),
-    ("Advise on portfolio allocation for retirement with $500K",           "large_model"),
+    ("What is the capital of France?",                                     "question_answering"),
+    ("What does API stand for?",                                           "question_answering"),
+    ("Translate hello to Japanese",                                        "translation"),
+    ("Write a Python function to reverse a string",                        "code_generation"),
+    ("Create a REST API in FastAPI with JWT auth",                         "code_generation"),
+    ("Summarize this article in three sentences",                          "summarization"),
+    ("Analyze this sales data and find the top 5 products",               "data_analysis"),
+    ("Write a SQL query to find month-over-month growth",                  "data_analysis"),
+    ("Design a globally distributed payment system with sub-100ms latency","system_design"),
+    ("Write a short story about a robot who learns to paint",              "creative_writing"),
+    ("Solve the integral of x squared from 0 to 5",                        "math_reasoning"),
+    ("Classify this email as spam or not spam",                            "classification"),
+    ("Recommend a good restaurant for a date night",                       "other"),
 ]
 
 
@@ -111,8 +103,7 @@ class RouterInference:
 
         Returns:
             {
-                "selected_model":     str   — tier label
-                "llm_model":          str   — actual model name (Phase 8 registry)
+                "task_type":          str   — predicted task category
                 "probabilities":      dict
                 "confidence":         float (0-100)
                 "routing_latency_ms": float
@@ -153,12 +144,8 @@ class RouterInference:
 
         elapsed_ms = (time.perf_counter() - t0) * 1000
 
-        # ── Stage 8: Map tier → LLM model name ───────────────────────────────
-        llm_model = MODELS[label]
-
         return {
-            "selected_model":      label,
-            "llm_model":           llm_model,
+            "task_type":           label,
             "probabilities":       {
                 cls: round(float(p), 4)
                 for cls, p in zip(self._le.classes_, proba)
@@ -177,16 +164,37 @@ class RouterInference:
         self._session.reset()
         self._topic_manager.reset()
 
+    def classify(self, prompt: str) -> dict:
+        """
+        Predict the task_type for a single prompt without mutating any
+        conversation state (stateless — safe for shared/concurrent use).
+
+        Returns:
+            {"task_type": str, "confidence": float, "probabilities": dict}
+        """
+        clean = self._preprocessor.clean(prompt)
+        query_emb = self._encoder.encode(clean)
+        zero_context = np.zeros(query_emb.shape[0], dtype=np.float32)
+        features = build_features(query_emb, zero_context, clean)
+
+        proba = self._model.predict_proba([features])[0]
+        pred = int(np.argmax(proba))
+        label = self._le.inverse_transform([pred])[0]
+
+        return {
+            "task_type": label,
+            "confidence": round(float(np.max(proba)) * 100, 1),
+            "probabilities": {
+                cls: round(float(p), 4)
+                for cls, p in zip(self._le.classes_, proba)
+            },
+        }
+
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
-def _tier_color(label: str) -> str:
-    return {"small_model": "🟢", "medium_model": "🟡", "large_model": "🔴"}.get(label, "⚪")
-
-
 def _print_result(prompt: str, result: dict, expected: str | None = None) -> None:
-    label  = result["selected_model"]
-    icon   = _tier_color(label)
+    label  = result["task_type"]
     conf   = result["confidence"]
     lat    = result["routing_latency_ms"]
     probs  = result["probabilities"]
@@ -196,12 +204,13 @@ def _print_result(prompt: str, result: dict, expected: str | None = None) -> Non
     if expected:
         correct = " ✓" if label == expected else f" ✗ (expected {expected})"
 
+    top3 = sorted(probs.items(), key=lambda kv: kv[1], reverse=True)[:3]
+    top3_str = "  ".join(f"{cls}={p:.3f}" for cls, p in top3)
+
     print(f"\n  Prompt    : {prompt[:80]}")
-    print(f"  Route     : {icon} {label} → {result['llm_model']}{correct}")
+    print(f"  Task type : {label}{correct}")
     print(f"  Confidence: {conf:.1f}%   Latency: {lat:.1f}ms")
-    print(f"  Proba     : small={probs.get('small_model', 0):.3f}  "
-          f"medium={probs.get('medium_model', 0):.3f}  "
-          f"large={probs.get('large_model', 0):.3f}")
+    print(f"  Top probs : {top3_str}")
     print(f"  Topic     : #{result['topic_id']}  ({result['topic_message_count']} msgs)")
     if ctx:
         print(f"  Context   : {ctx}")
@@ -218,7 +227,7 @@ def run_demo() -> None:
     for prompt, expected in DEMO_PROMPTS:
         result = router.route(prompt)
         _print_result(prompt, result, expected)
-        if result["selected_model"] == expected:
+        if result["task_type"] == expected:
             correct += 1
 
     acc = correct / len(DEMO_PROMPTS) * 100

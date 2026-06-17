@@ -20,6 +20,8 @@ prometheus-client==0.20.0
 tiktoken==0.7.0
 numpy==1.26.4
 # ── Router (MiniLM + XGBoost) ─────────────────────────────────
+torch==2.12.0
+transformers==5.12.1
 sentence-transformers==3.0.1
 xgboost==2.0.3
 scikit-learn==1.5.0

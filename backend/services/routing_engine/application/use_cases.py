@@ -27,6 +27,7 @@ class RouteRequestUseCase:
         risk: float,
         estimated_tokens: int,
         budget: str = "medium",
+        task_type: str | None = None,
     ) -> RoutingDecision:
         if not (1.0 <= complexity <= 10.0):
             raise ValueError(f"complexity must be 1-10, got {complexity}")
@@ -42,5 +43,6 @@ class RouteRequestUseCase:
             risk=risk,
             estimated_tokens=estimated_tokens,
             budget=budget,
+            task_type=task_type,
         )
         return await self._engine.route(context)

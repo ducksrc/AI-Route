@@ -63,8 +63,8 @@ export default function Navbar({ page, setPage }) {
       {/* Footer */}
       <div className="p-4" style={{ borderTop: '1px solid #1a2d4a' }}>
         <div className="flex items-center gap-2 mb-2">
-          <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
-          <span className="text-xs text-slate-500">Mock Mode Active</span>
+          <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div>
+          <span className="text-xs text-slate-500">Connected</span>
         </div>
         <div className="text-xs text-slate-700">Hackathon Build 2026</div>
         <div className="text-xs text-slate-700 mt-0.5">Enterprise LLM Router</div>

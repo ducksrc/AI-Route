@@ -19,24 +19,31 @@ class Settings(BaseSettings):
     # CORS
     CORS_ORIGINS: str = "http://localhost:5173"
 
-    # OpenAI / GitHub Models
+    # OpenAI / GitHub Models (free — billed against your GitHub PAT)
     OPENAI_API_KEY: Optional[str] = None
     OPENAI_BASE_URL: str = "https://models.inference.ai.azure.com"
-    OPENAI_MODEL_SMALL: str = "gpt-4o-mini"
-    OPENAI_MODEL_MEDIUM: str = "gpt-4o-mini"
     OPENAI_MODEL_LARGE: str = "gpt-4o"
 
-    # Anthropic
+    # ── Routing model catalog ─────────────────────────────────────────────────
+    # The router picks among the ENABLED models below. Leave a value blank to
+    # drop that slot. All GitHub Models go through the OpenAI-compatible endpoint.
+    #
+    # SMALL tier — cheap GitHub Models for simple, low-risk prompts.
+    GH_SMALL_MODEL_A: str = "gpt-4o-mini"
+    GH_SMALL_MODEL_B: str = "Mistral-Nemo"
+    # MEDIUM tier — GitHub Models workhorse.
+    GH_MEDIUM_MODEL: str = "gpt-4o"
+
+    # Anthropic Claude (separate API — LARGE tier). Set the key/base URL to enable.
     ANTHROPIC_API_KEY: Optional[str] = None
+    ANTHROPIC_BASE_URL: Optional[str] = None
     ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
+    ANTHROPIC_MODEL_SONNET: str = "claude-sonnet-4-6"
+    ANTHROPIC_MODEL_OPUS: str = "claude-opus-4-1"
 
-    # Google Gemini
-    GEMINI_API_KEY: Optional[str] = None
-    GEMINI_MODEL_SMALL: str = "gemini-1.5-flash"
-    GEMINI_MODEL_LARGE: str = "gemini-1.5-pro"
-
-    # Ollama (local LLMs)
+    # Ollama (optional local LLM). Set OLLAMA_ENABLED=true to add it to the catalog.
     OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_ENABLED: bool = False
     OLLAMA_MODEL: str = "llama3"
 
     # Routing thresholds

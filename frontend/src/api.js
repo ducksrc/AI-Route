@@ -109,6 +109,53 @@ export async function getAnalytics() {
   return data
 }
 
-export function getModels() {
-  return Promise.resolve(MODELS_DATA)
+// Maps backend provider codes → display labels used by the Models page.
+const PROVIDER_LABELS = {
+  github: 'GitHub Models',
+  openai: 'GitHub Models',
+  anthropic: 'Anthropic',
+  gemini: 'Google',
+  ollama: 'Ollama (Local)',
+  mistral: 'Ollama (Local)',
+}
+
+// Friendly display names for known model ids (falls back to the raw id).
+const MODEL_DISPLAY_NAMES = {
+  'gpt-4o': 'GPT-4o',
+  'gpt-4o-mini': 'GPT-4o mini',
+  'Mistral-Nemo': 'Mistral Nemo',
+  'meta-llama-3-3-70b': 'Llama 3.3 70B',
+  'claude-sonnet-4-6': 'Claude Sonnet 4.6',
+  'claude-opus-4-1': 'Claude Opus 4.1',
+  'llama3': 'Llama 3',
+  'mistral': 'Mistral 7B',
+}
+
+function formatContextWindow(tokens) {
+  if (!tokens) return '—'
+  if (tokens >= 1_000_000) return `${Math.round(tokens / 1_000_000)}M`
+  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`
+  return `${tokens}`
+}
+
+export async function getModels() {
+  if (USE_MOCK) {
+    await sleep(200)
+    return MODELS_DATA
+  }
+  const res = await fetch(`${API_BASE}/models`)
+  if (!res.ok) throw new Error(`Backend error ${res.status}`)
+  const data = await res.json()
+
+  return (data.models || []).map(m => ({
+    name: m.name,
+    display: MODEL_DISPLAY_NAMES[m.name] || m.name,
+    provider: PROVIDER_LABELS[m.provider] || m.provider,
+    tier: m.tier,
+    cost_per_1k: m.cost_per_1k_tokens,
+    avg_latency_ms: m.avg_latency_ms,
+    success_rate: m.success_rate,
+    max_context: formatContextWindow(m.max_context_tokens),
+    task_types: m.task_types || [],
+  }))
 }

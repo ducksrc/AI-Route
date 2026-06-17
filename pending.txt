@@ -5,3 +5,4 @@ Pending:
 2. The model registry is currently static. 
 3. Session based is not yet created!! need to do if needed(history is not seen in UI). 
 4. Topic manager is not correctly configured. need to do
+5. Not handling routing to complex query
