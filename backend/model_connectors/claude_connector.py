@@ -1,5 +1,6 @@
 import time
 from typing import Optional
+import httpx
 from anthropic import AsyncAnthropic
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
@@ -20,6 +21,9 @@ class ClaudeConnector(BaseModelConnector):
         client_kwargs = {"api_key": settings.ANTHROPIC_API_KEY}
         if settings.ANTHROPIC_BASE_URL:
             client_kwargs["base_url"] = settings.ANTHROPIC_BASE_URL
+        # Internal proxies often use a self-signed cert; allow disabling verification.
+        if not settings.ANTHROPIC_VERIFY_SSL:
+            client_kwargs["http_client"] = httpx.AsyncClient(verify=False)
         self._client = AsyncAnthropic(**client_kwargs)
 
     @retry(

@@ -177,12 +177,16 @@ class AdaptiveRoutingEngine(IRoutingEngine):
 
         1. Prefer a tier that actually has a model capable of the task type,
            starting at the target tier and escalating outward.
-        2. If no tier lists the task, fall back to the best generalist in the
-           target tier (or the next non-empty tier).
+        2. If no model anywhere lists the task, the task is "uncovered" — and
+           an uncovered task is treated as demanding, so pick the best model
+           from the highest available tier rather than dropping to a small
+           generalist.
+        3. If there is no task type at all, fall back to the best generalist in
+           the target tier (escalating outward).
         """
         tier_order = [target_tier] + _ESCALATION[target_tier]
 
-        # Pass 1 — strict task-capability match (no generalist fallback)
+        # Pass 1 — strict task-capability match (escalate from target upward)
         if context.task_type:
             for tier in tier_order:
                 strict = [
@@ -192,11 +196,15 @@ class AdaptiveRoutingEngine(IRoutingEngine):
                 if strict:
                     return self._selector.select(tier, context, strict)
 
-        # Pass 2 — generalist fallback within the first non-empty tier
+            # Pass 2 — task is uncovered: use the most capable available tier
+            for tier in (ModelTier.LARGE, ModelTier.MEDIUM, ModelTier.SMALL):
+                tier_models = self._registry.get_models_by_tier(tier)
+                if tier_models:
+                    return self._selector.select(tier, context, tier_models)
+
+        # Pass 3 — no task type: best generalist in the target tier (escalating)
         for tier in tier_order:
-            candidates = _filter_by_task(
-                self._registry.get_models_by_tier(tier), context.task_type
-            )
+            candidates = self._registry.get_models_by_tier(tier)
             if candidates:
                 return self._selector.select(tier, context, candidates)
 

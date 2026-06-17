@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Send, Loader2, RotateCcw, Copy, CheckCircle2, Clock, DollarSign, TrendingDown, AlertTriangle } from 'lucide-react'
+import { Send, Loader2, RotateCcw, Copy, CheckCircle2, Clock, DollarSign, TrendingDown, AlertTriangle, MessageSquarePlus } from 'lucide-react'
 import RoutingVisualizer from './RoutingVisualizer'
-import { generateResponse } from '../api'
+import { generateResponse, resetSession } from '../api'
 
 const EXAMPLES = [
   "What is the capital of France?",
@@ -72,6 +72,12 @@ export default function PromptPlayground() {
     setError(null)
   }
 
+  const handleNewConversation = () => {
+    resetSession()
+    setPrompt('')
+    handleReset()
+  }
+
   const copyResponse = () => {
     if (!result?.response?.text) return
     navigator.clipboard.writeText(result.response.text)
@@ -126,6 +132,15 @@ export default function PromptPlayground() {
         <div className="flex items-center justify-between mt-3">
           <span className="text-xs text-slate-700">Ctrl + Enter to submit</span>
           <div className="flex gap-2">
+            <button
+              onClick={handleNewConversation}
+              disabled={isProcessing}
+              title="Clear the conversation context sent to the model"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-slate-400 hover:text-slate-200 transition-colors disabled:opacity-40"
+              style={{ border: '1px solid #1a2d4a' }}
+            >
+              <MessageSquarePlus size={12} /> New conversation
+            </button>
             {status === 'complete' && (
               <button
                 onClick={handleReset}

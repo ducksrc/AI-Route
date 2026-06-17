@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # Anthropic Claude (separate API — LARGE tier). Set the key/base URL to enable.
     ANTHROPIC_API_KEY: Optional[str] = None
     ANTHROPIC_BASE_URL: Optional[str] = None
+    # Set false for internal proxies that use a self-signed certificate.
+    ANTHROPIC_VERIFY_SSL: bool = True
     ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
     ANTHROPIC_MODEL_SONNET: str = "claude-sonnet-4-6"
     ANTHROPIC_MODEL_OPUS: str = "claude-opus-4-1"

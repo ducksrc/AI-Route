@@ -14,14 +14,32 @@ from apps.api_gateway.dependencies import (
     get_route_use_case,
     get_confidence_use_case,
     get_xgb_router,
+    get_conversation_store,
+    get_model_registry,
 )
+from apps.api_gateway.session_store import ConversationStore
 from services.prompt_analyzer.application.use_cases import AnalyzePromptUseCase
 from services.routing_engine.application.use_cases import RouteRequestUseCase
+from services.routing_engine.infrastructure.model_registry import InMemoryModelRegistry
 from services.confidence_evaluator.application.use_cases import EvaluateAndEscalateUseCase
 from router.infer import RouterInference
 from model_connectors.connector_factory import get_connector, get_fallback_chain
 
 router = APIRouter(prefix="/api/v1", tags=["Generate"])
+
+
+def _resolve_provider(registry: InMemoryModelRegistry, model_name: str, fallback: str) -> str:
+    """Provider as known to the routing catalog, so the UI stays consistent
+    with the /models page even when the connector reports its own SDK name."""
+    candidate = registry.get_model(model_name)
+    return candidate.provider if candidate else fallback
+
+
+def _resolve_tier(registry: InMemoryModelRegistry, model_name: str, fallback: str) -> str:
+    """Tier of the model that actually served the request. Keeps the decision
+    card consistent when a fallback / escalation swaps the model out."""
+    candidate = registry.get_model(model_name)
+    return candidate.tier.value if candidate else fallback
 
 
 @router.post("/generate", response_model=GenerateResponse, summary="Full end-to-end generation")
@@ -32,18 +50,21 @@ async def generate(
     route_uc: RouteRequestUseCase = Depends(get_route_use_case),
     confidence_uc: EvaluateAndEscalateUseCase = Depends(get_confidence_use_case),
     xgb_router: RouterInference = Depends(get_xgb_router),
+    conversation: ConversationStore = Depends(get_conversation_store),
+    registry: InMemoryModelRegistry = Depends(get_model_registry),
 ) -> GenerateResponse:
     """
     Full pipeline:
     1. Analyze prompt → features
     2. Route → select model
-    3. Generate response
+    3. Generate response (with prior-conversation context)
     4. Evaluate confidence → escalate if needed
     5. Persist to DB
     6. Return enriched response
     """
     start_wall = time.monotonic()
     request_id = uuid.uuid4()
+    session_id = request.session_id
 
     # ── Step 1: Analyze ───────────────────────────────────────────────────────
     features = await analyze_uc.execute(request.prompt)
@@ -60,15 +81,16 @@ async def generate(
     )
     selected_model = request.force_model or decision.selected_model
 
-    # ── Step 3: Generate (with fallback chain) ────────────────────────────────
+    # ── Step 3: Generate (with conversation context + fallback chain) ─────────
+    system_prompt = conversation.build_system_prompt(session_id)
     llm_response = None
     try:
         connector = get_connector(selected_model)
-        llm_response = await connector.generate(request.prompt)
+        llm_response = await connector.generate(request.prompt, system_prompt=system_prompt)
     except Exception:
         for fallback in get_fallback_chain(selected_model):
             try:
-                llm_response = await fallback.generate(request.prompt)
+                llm_response = await fallback.generate(request.prompt, system_prompt=system_prompt)
                 selected_model = fallback.model_name
                 break
             except Exception:
@@ -120,14 +142,19 @@ async def generate(
     await db.flush()
     await db.commit()
 
+    # ── Record conversation turns so the next request has context ─────────────
+    conversation.append(session_id, "user", request.prompt)
+    conversation.append(session_id, "assistant", final_response.text)
+
     # ── Step 6: Return ────────────────────────────────────────────────────────
     return GenerateResponse(
         request_id=request_id,
+        session_id=session_id,
         response_text=final_response.text,
         task_type=task_type,
         selected_model=final_response.model,
-        provider=final_response.provider,
-        tier=decision.tier.value,
+        provider=_resolve_provider(registry, final_response.model, final_response.provider),
+        tier=_resolve_tier(registry, final_response.model, decision.tier.value),
         complexity=features.complexity,
         risk=features.risk,
         confidence=confidence_result.score,
@@ -152,6 +179,8 @@ async def generate_stream(
     route_uc: RouteRequestUseCase = Depends(get_route_use_case),
     confidence_uc: EvaluateAndEscalateUseCase = Depends(get_confidence_use_case),
     xgb_router: RouterInference = Depends(get_xgb_router),
+    conversation: ConversationStore = Depends(get_conversation_store),
+    registry: InMemoryModelRegistry = Depends(get_model_registry),
 ) -> StreamingResponse:
     """
     Same pipeline as POST /generate, but streamed as Server-Sent Events so the
@@ -167,6 +196,7 @@ async def generate_stream(
     async def event_stream():
         start_wall = time.monotonic()
         request_id = uuid.uuid4()
+        session_id = request.session_id
 
         try:
             # ── Step 1: Analyze ───────────────────────────────────────────────
@@ -198,20 +228,21 @@ async def generate_stream(
                 "reason": decision.reason,
             }
 
-            # ── Step 3: Generate (with fallback chain) ────────────────────────
+            # ── Step 3: Generate (with conversation context + fallback) ───────
             yield _sse("generating", {
                 "features": features_payload,
                 "decision": decision_payload,
             })
 
+            system_prompt = conversation.build_system_prompt(session_id)
             llm_response = None
             try:
                 connector = get_connector(selected_model)
-                llm_response = await connector.generate(request.prompt)
+                llm_response = await connector.generate(request.prompt, system_prompt=system_prompt)
             except Exception:
                 for fallback in get_fallback_chain(selected_model):
                     try:
-                        llm_response = await fallback.generate(request.prompt)
+                        llm_response = await fallback.generate(request.prompt, system_prompt=system_prompt)
                         selected_model = fallback.model_name
                         break
                     except Exception:
@@ -273,14 +304,24 @@ async def generate_stream(
             await db.flush()
             await db.commit()
 
+            # ── Record conversation turns for next-request context ────────────
+            conversation.append(session_id, "user", request.prompt)
+            conversation.append(session_id, "assistant", final_response.text)
+
             # ── Step 6: Complete ──────────────────────────────────────────────
             yield _sse("complete", {
                 "request_id": str(request_id),
+                "session_id": session_id,
                 "features": features_payload,
                 "decision": {
                     **decision_payload,
                     "selected_model": final_response.model,
-                    "provider": final_response.provider,
+                    "provider": _resolve_provider(
+                        registry, final_response.model, final_response.provider
+                    ),
+                    "tier": _resolve_tier(
+                        registry, final_response.model, decision.tier.value
+                    ),
                 },
                 "response": {
                     "text": final_response.text,

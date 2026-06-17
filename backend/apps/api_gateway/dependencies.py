@@ -30,6 +30,9 @@ from services.confidence_evaluator.application.use_cases import EvaluateAndEscal
 from services.analytics.infrastructure.repository import PostgresAnalyticsRepository
 from services.analytics.application.use_cases import RecordEventUseCase, GetDashboardStatsUseCase
 
+# ── Conversation memory ───────────────────────────────────────────────────────
+from apps.api_gateway.session_store import ConversationStore
+
 
 # Singletons (constructed once per process)
 _xgb_router = _RouterInference()          # XGBoost router — local, no API key needed
@@ -39,6 +42,7 @@ _risk_scorer = KeywordRiskScorer()
 _model_registry = InMemoryModelRegistry()
 _routing_engine = AdaptiveRoutingEngine(_model_registry, BudgetAwareModelSelector())
 _confidence_evaluator = HeuristicConfidenceEvaluator()
+_conversation_store = ConversationStore()   # in-memory per-session transcripts
 
 
 def get_analyze_use_case() -> AnalyzePromptUseCase:
@@ -65,6 +69,11 @@ def get_model_registry() -> InMemoryModelRegistry:
 def get_xgb_router() -> _RouterInference:
     """Returns the singleton XGBoost router for direct routing decisions."""
     return _xgb_router
+
+
+def get_conversation_store() -> ConversationStore:
+    """Returns the singleton in-memory conversation store."""
+    return _conversation_store
 
 
 def get_confidence_use_case() -> EvaluateAndEscalateUseCase:

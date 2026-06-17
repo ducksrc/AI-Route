@@ -23,11 +23,12 @@ def _build_registry() -> dict[str, tuple]:
         if model_id:
             reg[model_id] = (OpenAIConnector, model_id)
 
-    # Anthropic Claude (separate API)
-    if s.ANTHROPIC_MODEL_SONNET:
-        reg[s.ANTHROPIC_MODEL_SONNET] = (ClaudeConnector, s.ANTHROPIC_MODEL_SONNET)
-    if s.ANTHROPIC_MODEL_OPUS:
-        reg[s.ANTHROPIC_MODEL_OPUS] = (ClaudeConnector, s.ANTHROPIC_MODEL_OPUS)
+    # Anthropic Claude (separate API — only when a key is configured)
+    if s.ANTHROPIC_API_KEY:
+        if s.ANTHROPIC_MODEL_SONNET:
+            reg[s.ANTHROPIC_MODEL_SONNET] = (ClaudeConnector, s.ANTHROPIC_MODEL_SONNET)
+        if s.ANTHROPIC_MODEL_OPUS:
+            reg[s.ANTHROPIC_MODEL_OPUS] = (ClaudeConnector, s.ANTHROPIC_MODEL_OPUS)
 
     # Local Ollama (optional)
     if s.OLLAMA_ENABLED and s.OLLAMA_MODEL:

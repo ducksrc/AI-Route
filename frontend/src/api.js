@@ -8,6 +8,32 @@ export const USE_MOCK = false
 
 const API_BASE = '/api/v1'
 
+// ── Conversation session ──────────────────────────────────────────────────────
+// A stable per-browser id so the backend can thread multi-turn context. Persists
+// across reloads; call resetSession() to start a fresh conversation.
+const SESSION_KEY = 'airoute_session_id'
+
+function newId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+  return 'sess-' + Math.random().toString(36).slice(2) + Date.now().toString(36)
+}
+
+export function getSessionId() {
+  let id = null
+  try { id = localStorage.getItem(SESSION_KEY) } catch { /* storage unavailable */ }
+  if (!id) {
+    id = newId()
+    try { localStorage.setItem(SESSION_KEY, id) } catch { /* ignore */ }
+  }
+  return id
+}
+
+export function resetSession() {
+  const id = newId()
+  try { localStorage.setItem(SESSION_KEY, id) } catch { /* ignore */ }
+  return id
+}
+
 // Fixed palette assigned to each model slice in the distribution chart.
 const MODEL_COLORS = [
   '#10b981', '#34d399', '#f59e0b', '#fbbf24',
@@ -53,7 +79,7 @@ export async function generateResponse(prompt, onStep) {
   const res = await fetch(`${API_BASE}/generate/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, session_id: getSessionId() }),
   })
   if (!res.ok || !res.body) throw new Error(`Backend error ${res.status}`)
 
@@ -78,6 +104,11 @@ export async function generateResponse(prompt, onStep) {
 
       if (payload.event === 'error') {
         throw new Error(payload.data?.message || 'Generation failed')
+      }
+      // Show the friendly provider label (e.g. "github" → "GitHub Models").
+      if (payload.data?.decision?.provider) {
+        payload.data.decision.provider =
+          PROVIDER_LABELS[payload.data.decision.provider] || payload.data.decision.provider
       }
       if (payload.event === 'complete') {
         finalResult = payload.data

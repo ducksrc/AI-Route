@@ -70,8 +70,12 @@ def _build_models() -> List[ModelCandidate]:
                         "classification", "question_answering", "translation"],
         ))
 
-    # ── LARGE tier — Anthropic Claude ────────────────────────────────────────
-    if s.ANTHROPIC_MODEL_SONNET:
+    # ── LARGE tier — Anthropic Claude (only if an API key is configured) ─────
+    # Without a key the connector cannot run, so we keep Claude out of the
+    # catalog entirely — otherwise the router would pick it and every request
+    # would silently fall back to a smaller model.
+    claude_enabled = bool(s.ANTHROPIC_API_KEY)
+    if claude_enabled and s.ANTHROPIC_MODEL_SONNET:
         models.append(ModelCandidate(
             name=s.ANTHROPIC_MODEL_SONNET,
             provider="anthropic",
@@ -83,7 +87,7 @@ def _build_models() -> List[ModelCandidate]:
             task_types=["code_generation", "creative_writing",
                         "data_analysis", "summarization"],
         ))
-    if s.ANTHROPIC_MODEL_OPUS:
+    if claude_enabled and s.ANTHROPIC_MODEL_OPUS:
         models.append(ModelCandidate(
             name=s.ANTHROPIC_MODEL_OPUS,
             provider="anthropic",
