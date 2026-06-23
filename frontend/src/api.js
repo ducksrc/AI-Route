@@ -1,11 +1,3 @@
-import { generateMockResult, ANALYTICS_DATA, MODELS_DATA } from './mockData.js'
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Toggle: true  → runs entirely offline with realistic mock data
-//         false → calls the real FastAPI backend on localhost:8000
-// ─────────────────────────────────────────────────────────────────────────────
-export const USE_MOCK = false
-
 const API_BASE = '/api/v1'
 
 // ── Conversation session ──────────────────────────────────────────────────────
@@ -40,10 +32,6 @@ const MODEL_COLORS = [
   '#ef4444', '#f87171', '#fca5a5', '#6366f1', '#a855f7',
 ]
 
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
-
 /**
  * Full generate pipeline.
  * onStep(status, data) is called at each stage so the UI can animate.
@@ -52,29 +40,6 @@ function sleep(ms) {
  *   analyzing → routing → generating → evaluating → complete
  */
 export async function generateResponse(prompt, onStep) {
-  if (USE_MOCK) {
-    const result = generateMockResult(prompt)
-
-    onStep('analyzing', null)
-    await sleep(1400)
-
-    onStep('routing', { features: result.features })
-    await sleep(850)
-
-    onStep('generating', { features: result.features, decision: result.decision })
-    await sleep(Math.min(result.response.latency_ms * 0.55, 1800))
-
-    onStep('evaluating', {
-      features: result.features,
-      decision: result.decision,
-      response: result.response,
-    })
-    await sleep(650)
-
-    onStep('complete', result)
-    return result
-  }
-
   // ── Real backend (Server-Sent Events) ──────────────────────────────────────
   const res = await fetch(`${API_BASE}/generate/stream`, {
     method: 'POST',
@@ -122,10 +87,6 @@ export async function generateResponse(prompt, onStep) {
 }
 
 export async function getAnalytics() {
-  if (USE_MOCK) {
-    await sleep(350)
-    return ANALYTICS_DATA
-  }
   const res = await fetch(`${API_BASE}/analytics`)
   if (!res.ok) throw new Error(`Backend error ${res.status}`)
   const data = await res.json()
@@ -150,18 +111,6 @@ const PROVIDER_LABELS = {
   mistral: 'Ollama (Local)',
 }
 
-// Friendly display names for known model ids (falls back to the raw id).
-const MODEL_DISPLAY_NAMES = {
-  'gpt-4o': 'GPT-4o',
-  'gpt-4o-mini': 'GPT-4o mini',
-  'Mistral-Nemo': 'Mistral Nemo',
-  'meta-llama-3-3-70b': 'Llama 3.3 70B',
-  'claude-sonnet-4-6': 'Claude Sonnet 4.6',
-  'claude-opus-4-1': 'Claude Opus 4.1',
-  'llama3': 'Llama 3',
-  'mistral': 'Mistral 7B',
-}
-
 function formatContextWindow(tokens) {
   if (!tokens) return '—'
   if (tokens >= 1_000_000) return `${Math.round(tokens / 1_000_000)}M`
@@ -170,17 +119,12 @@ function formatContextWindow(tokens) {
 }
 
 export async function getModels() {
-  if (USE_MOCK) {
-    await sleep(200)
-    return MODELS_DATA
-  }
   const res = await fetch(`${API_BASE}/models`)
   if (!res.ok) throw new Error(`Backend error ${res.status}`)
   const data = await res.json()
 
   return (data.models || []).map(m => ({
     name: m.name,
-    display: MODEL_DISPLAY_NAMES[m.name] || m.name,
     provider: PROVIDER_LABELS[m.provider] || m.provider,
     tier: m.tier,
     cost_per_1k: m.cost_per_1k_tokens,

@@ -7,7 +7,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.models import GenerateRequest, GenerateResponse
-from shared.database import get_db, RequestORM, ResponseORM, RoutingDecisionORM
+from shared.database import get_db
+from shared.storage import persist_generation
 from shared.exceptions import ProviderUnavailableError
 from apps.api_gateway.dependencies import (
     get_analyze_use_case,
@@ -107,40 +108,25 @@ async def generate(
 
     total_latency_ms = int((time.monotonic() - start_wall) * 1000)
 
-    # ── Step 5: Persist ───────────────────────────────────────────────────────
-    req_orm = RequestORM(
-        id=request_id,
-        user_id=uuid.UUID(request.user_id) if request.user_id else None,
-        prompt=request.prompt,
-        complexity_score=features.complexity,
-        risk_score=features.risk,
-        selected_model=final_response.model,
-        tokens=final_response.total_tokens,
-        cost=final_response.cost_usd,
-        latency_ms=total_latency_ms,
-        confidence=confidence_result.score,
-        escalated=was_escalated,
-        created_at=datetime.utcnow(),
-    )
-    db.add(req_orm)
-
-    resp_orm = ResponseORM(
-        request_id=request_id,
-        response_text=final_response.text,
-        escalated=was_escalated,
-    )
-    db.add(resp_orm)
-
-    routing_orm = RoutingDecisionORM(
-        request_id=request_id,
-        selected_model=final_response.model,
-        alternative_models=decision.alternatives,
-        routing_reason=decision.reason,
-        routing_score=decision.routing_score,
-    )
-    db.add(routing_orm)
-    await db.flush()
-    await db.commit()
+    # Persist (DB if available, else file/memory fallback)
+    await persist_generation(db, {
+        "request_id": str(request_id),
+        "user_id": request.user_id,
+        "prompt": request.prompt,
+        "complexity": features.complexity,
+        "risk": features.risk,
+        "selected_model": final_response.model,
+        "tokens": final_response.total_tokens,
+        "cost": float(final_response.cost_usd),
+        "latency_ms": total_latency_ms,
+        "confidence": confidence_result.score,
+        "escalated": was_escalated,
+        "response_text": final_response.text,
+        "alternatives": decision.alternatives,
+        "routing_reason": decision.reason,
+        "routing_score": decision.routing_score,
+        "created_at": datetime.utcnow().isoformat(),
+    })
 
     # ── Record conversation turns so the next request has context ─────────────
     conversation.append(session_id, "user", request.prompt)
@@ -273,36 +259,25 @@ async def generate_stream(
 
             total_latency_ms = int((time.monotonic() - start_wall) * 1000)
 
-            # ── Step 5: Persist ───────────────────────────────────────────────
-            req_orm = RequestORM(
-                id=request_id,
-                user_id=uuid.UUID(request.user_id) if request.user_id else None,
-                prompt=request.prompt,
-                complexity_score=features.complexity,
-                risk_score=features.risk,
-                selected_model=final_response.model,
-                tokens=final_response.total_tokens,
-                cost=final_response.cost_usd,
-                latency_ms=total_latency_ms,
-                confidence=confidence_result.score,
-                escalated=was_escalated,
-                created_at=datetime.utcnow(),
-            )
-            db.add(req_orm)
-            db.add(ResponseORM(
-                request_id=request_id,
-                response_text=final_response.text,
-                escalated=was_escalated,
-            ))
-            db.add(RoutingDecisionORM(
-                request_id=request_id,
-                selected_model=final_response.model,
-                alternative_models=decision.alternatives,
-                routing_reason=decision.reason,
-                routing_score=decision.routing_score,
-            ))
-            await db.flush()
-            await db.commit()
+            # Persist (DB if available, else file/memory fallback)
+            await persist_generation(db, {
+                "request_id": str(request_id),
+                "user_id": request.user_id,
+                "prompt": request.prompt,
+                "complexity": features.complexity,
+                "risk": features.risk,
+                "selected_model": final_response.model,
+                "tokens": final_response.total_tokens,
+                "cost": float(final_response.cost_usd),
+                "latency_ms": total_latency_ms,
+                "confidence": confidence_result.score,
+                "escalated": was_escalated,
+                "response_text": final_response.text,
+                "alternatives": decision.alternatives,
+                "routing_reason": decision.reason,
+                "routing_score": decision.routing_score,
+                "created_at": datetime.utcnow().isoformat(),
+            })
 
             # ── Record conversation turns for next-request context ────────────
             conversation.append(session_id, "user", request.prompt)
@@ -334,7 +309,11 @@ async def generate_stream(
             })
 
         except Exception as exc:  # noqa: BLE001 — surface any failure to the client
-            await db.rollback()
+            if db is not None:
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
             yield _sse("error", {"message": str(exc)})
 
     return StreamingResponse(

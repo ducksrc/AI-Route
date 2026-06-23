@@ -6,11 +6,7 @@ import { generateResponse, resetSession } from '../api'
 const EXAMPLES = [
   "What is the capital of France?",
   "Write a Python function to find the longest common subsequence of two strings",
-  "Design a scalable microservice architecture for a global e-commerce platform with 10M users",
-  "My patient has a high fever, chest pain and shortness of breath — what should I prescribe?",
-  "Summarize the key differences between REST and GraphQL APIs",
-  "Analyze this SQL query for performance issues: SELECT * FROM orders JOIN users ON orders.user_id = users.id WHERE created_at > '2025-01-01'",
-]
+  "Design a scalable microservice architecture for a global e-commerce platform with 10M users"]
 
 const TIER_CFG = {
   small:  { label: 'SMALL',  cls: 'tier-small',  desc: 'Free local model'   },
@@ -115,7 +111,7 @@ export default function PromptPlayground() {
         {/* Example chips */}
         <div className="flex flex-wrap gap-1.5 pt-3 mt-1" style={{ borderTop: '1px solid #1a2d4a' }}>
           <span className="text-xs text-slate-700 self-center mr-0.5">Try:</span>
-          {EXAMPLES.slice(0, 3).map((ex, i) => (
+          {EXAMPLES.map((ex, i) => (
             <button
               key={i}
               onClick={() => setPrompt(ex)}

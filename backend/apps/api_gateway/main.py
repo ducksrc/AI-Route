@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from shared.config import get_settings
-from shared.database import create_tables
+from shared.database import create_tables, mark_db_unavailable
 from shared.exceptions import GatewayException
 from apps.api_gateway.middleware.rate_limit import RateLimitMiddleware
 from apps.api_gateway.routers import analyze, route, generate, feedback, analytics, models
@@ -17,8 +17,9 @@ async def lifespan(app: FastAPI):
     try:
         await create_tables()
     except Exception as e:
+        mark_db_unavailable()
         print(f"[startup] DB not available ({e.__class__.__name__}): {e}")
-        print("[startup] Running without database — analytics/feedback endpoints disabled")
+        print("[startup] Running without database — analytics/feedback persisted to file/memory store")
     yield
 
 

@@ -3,9 +3,9 @@ import { CheckCircle2, DollarSign, Clock, TrendingUp, Cpu, Wifi } from 'lucide-r
 import { getModels } from '../api'
 
 const TIER_CFG = {
-  small:  { badge: 'tier-small',  label: 'SMALL',  desc: 'Score 0 – 3', note: 'Free · Local'    },
-  medium: { badge: 'tier-medium', label: 'MEDIUM', desc: 'Score 3 – 6', note: 'Cheap Cloud'     },
-  large:  { badge: 'tier-large',  label: 'LARGE',  desc: 'Score 6 – 10',note: 'Premium Quality' },
+  small:  { badge: 'tier-small',  label: 'SMALL',   note: 'Free · Local'    },
+  medium: { badge: 'tier-medium', label: 'MEDIUM',  note: 'Cheap Cloud'     },
+  large:  { badge: 'tier-large',  label: 'LARGE',   note: 'Premium Quality' },
 }
 
 const PROVIDER_COLOR = {
@@ -40,7 +40,7 @@ function ModelCard({ model }) {
         <div>
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse flex-shrink-0"></span>
-            <span className="font-semibold text-slate-200 text-sm">{model.display}</span>
+            <span className="font-semibold text-slate-200 text-sm">{model.name}</span>
           </div>
           <div className={`text-xs mt-0.5 ${pColor}`}>{model.provider}</div>
         </div>
@@ -160,7 +160,7 @@ export default function ModelHealthPanel() {
       </div>
 
       {/* Routing score bar */}
-      <div className="card p-4 mb-6">
+      {/* <div className="card p-4 mb-6">
         <div className="text-xs text-slate-500 font-medium uppercase tracking-widest mb-3">Routing Score → Tier</div>
         <div className="flex rounded-xl overflow-hidden text-center text-xs">
           <div className="flex-1 py-2.5" style={{ background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.25)', borderRight: 'none' }}>
@@ -179,7 +179,7 @@ export default function ModelHealthPanel() {
         <div className="text-xs text-slate-600 text-center mt-2">
           Score = 0.4 × Complexity + 0.4 × Risk + 0.2 × Context
         </div>
-      </div>
+      </div> */}
 
       {/* Model cards by tier */}
       {[

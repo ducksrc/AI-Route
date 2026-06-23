@@ -23,6 +23,20 @@ AsyncSessionLocal = async_sessionmaker(
     expire_on_commit=False,
 )
 
+# Set to False whenever the database cannot be reached. When False, get_db()
+# yields None and callers transparently fall back to the file/memory store.
+DB_AVAILABLE = True
+
+
+def mark_db_unavailable() -> None:
+    global DB_AVAILABLE
+    DB_AVAILABLE = False
+
+
+def mark_db_available() -> None:
+    global DB_AVAILABLE
+    DB_AVAILABLE = True
+
 
 class Base(DeclarativeBase):
     pass
@@ -106,6 +120,14 @@ class ModelORM(Base):
 
 
 async def get_db():
+    """Yield a DB session, or None when the database is unavailable.
+
+    Callers must treat a None session as "no database" and write/read via the
+    file/memory fallback store instead.
+    """
+    if not DB_AVAILABLE:
+        yield None
+        return
     async with AsyncSessionLocal() as session:
         try:
             yield session

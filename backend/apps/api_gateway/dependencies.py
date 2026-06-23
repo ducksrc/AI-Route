@@ -1,7 +1,9 @@
 from fastapi import Depends
+from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.database import get_db
+from shared.storage import FallbackAnalyticsRepository
 
 # ── Prompt Analyzer ──────────────────────────────────────────────────────────
 # Use XGBoost router (local, free) instead of LLMPromptAnalyzer (requires Claude API)
@@ -77,14 +79,14 @@ def get_conversation_store() -> ConversationStore:
 
 
 def get_confidence_use_case() -> EvaluateAndEscalateUseCase:
-    return EvaluateAndEscalateUseCase(_confidence_evaluator)
+    return EvaluateAndEscalateUseCase(_confidence_evaluator, _model_registry)
 
 
-async def get_record_event_use_case(db: AsyncSession = Depends(get_db)) -> RecordEventUseCase:
-    repo = PostgresAnalyticsRepository(db)
+async def get_record_event_use_case(db: Optional[AsyncSession] = Depends(get_db)) -> RecordEventUseCase:
+    repo = PostgresAnalyticsRepository(db) if db is not None else FallbackAnalyticsRepository()
     return RecordEventUseCase(repo)
 
 
-async def get_dashboard_use_case(db: AsyncSession = Depends(get_db)) -> GetDashboardStatsUseCase:
-    repo = PostgresAnalyticsRepository(db)
+async def get_dashboard_use_case(db: Optional[AsyncSession] = Depends(get_db)) -> GetDashboardStatsUseCase:
+    repo = PostgresAnalyticsRepository(db) if db is not None else FallbackAnalyticsRepository()
     return GetDashboardStatsUseCase(repo)

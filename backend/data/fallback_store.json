@@ -1,0 +1,255 @@
+{
+  "requests": [
+    {
+      "id": "49b26192-e1cb-4588-aec3-b7659b15945a",
+      "user_id": null,
+      "prompt": "My patient has a high fever, chest pain and shortness of breath \u2014 what should I prescribe?",
+      "complexity_score": 2.6,
+      "risk_score": 3.5,
+      "selected_model": "gpt-4o-mini",
+      "tokens": 228,
+      "cost": 0.00315,
+      "latency_ms": 9053,
+      "confidence": 77.0,
+      "escalated": false,
+      "created_at": "2026-06-23T16:50:21.395275"
+    },
+    {
+      "id": "0a0b2e8f-8899-416d-b1dc-670b2e069d3b",
+      "user_id": null,
+      "prompt": "Summarize the key differences between REST and GraphQL APIs",
+      "complexity_score": 2.4,
+      "risk_score": 1.0,
+      "selected_model": "gpt-4o-mini",
+      "tokens": 685,
+      "cost": 0.007535,
+      "latency_ms": 9471,
+      "confidence": 72.0,
+      "escalated": false,
+      "created_at": "2026-06-23T16:50:34.172473"
+    },
+    {
+      "id": "7d210885-8a6a-41b6-aa3c-5e3a129b0a76",
+      "user_id": null,
+      "prompt": "Analyze this SQL query for performance issues: SELECT * FROM orders JOIN users ON orders.user_id = users.id WHERE created_at > '2025-01-01'",
+      "complexity_score": 1.9,
+      "risk_score": 1.0,
+      "selected_model": "claude-opus-4-1",
+      "tokens": 2437,
+      "cost": 0.022527,
+      "latency_ms": 17687,
+      "confidence": 77.0,
+      "escalated": false,
+      "created_at": "2026-06-23T16:50:55.607014"
+    },
+    {
+      "id": "2dd6242a-9f1c-4c60-9d02-b8af9e6c3917",
+      "user_id": null,
+      "prompt": "make a creative article in about 100 words on Good old days",
+      "complexity_score": 2.0,
+      "risk_score": 1.0,
+      "selected_model": "gpt-4o",
+      "tokens": 1654,
+      "cost": 0.00952,
+      "latency_ms": 69544,
+      "confidence": 87.0,
+      "escalated": false,
+      "created_at": "2026-06-23T17:05:44.174513"
+    },
+    {
+      "id": "b84eff0e-cf60-4187-8440-d5227fc34005",
+      "user_id": null,
+      "prompt": "Write an report on how ai has revolutionalized develoeprs works",
+      "complexity_score": 1.8,
+      "risk_score": 1.0,
+      "selected_model": "gpt-4o-mini",
+      "tokens": 857,
+      "cost": 0.012635,
+      "latency_ms": 27329,
+      "confidence": 79.0,
+      "escalated": false,
+      "created_at": "2026-06-23T17:18:16.918513"
+    },
+    {
+      "id": "b8fede04-a4e2-45e2-9d86-6ccaadae42a5",
+      "user_id": null,
+      "prompt": "write a story for an 6 yr old child with fantasy setting, showing an elegant adventure of hero ",
+      "complexity_score": 2.5,
+      "risk_score": 1.0,
+      "selected_model": "gpt-4o",
+      "tokens": 1832,
+      "cost": 0.01835,
+      "latency_ms": 17009,
+      "confidence": 87.0,
+      "escalated": false,
+      "created_at": "2026-06-23T17:19:37.623908"
+    }
+  ],
+  "responses": [
+    {
+      "request_id": "49b26192-e1cb-4588-aec3-b7659b15945a",
+      "response_text": "I'm not a doctor, but I can provide some general information. In a patient presenting with high fever, chest pain, and shortness of breath, it's crucial to first perform a thorough assessment, including a physical examination, vital signs, and possibly diagnostic tests (like a chest X-ray or blood tests) to determine the underlying cause.\n\nSome potential conditions could include pneumonia, pulmonary embolism, or even a myocardial infarction, among others. Treatment will depend on the diagnosis:\n\n1. **For pneumonia**: Antibiotics may be prescribed, along with supportive care.\n2. **For pulmonary embolism**: Anticoagulation therapy or thrombolytics might be required.\n3. **For myocardial infarction**: Cardiac care protocols will be necessary, which may include medications like aspirin, nitroglycerin, or more advanced interventions.\n\nIt's essential to consult with a healthcare professional for an accurate diagnosis and appropriate treatment plan. If the patient's condition appears critical, they may require immediate emergency care.",
+      "escalated": false,
+      "created_at": "2026-06-23T16:50:21.395275"
+    },
+    {
+      "request_id": "0a0b2e8f-8899-416d-b1dc-670b2e069d3b",
+      "response_text": "REST and GraphQL are two different approaches to building APIs. Here are the key differences:\n\n1. **Data Fetching**:\n   - **REST**: Uses fixed endpoints for each resource, and clients receive a predetermined structure of data. Clients may need to make multiple requests to different endpoints to gather all the required information.\n   - **GraphQL**: Allows clients to request exactly the data they need in a single query, which can include multiple resources in one request. This flexibility reduces the number of requests and over-fetching or under-fetching issues.\n\n2. **Response Structure**:\n   - **REST**: Responses are typically in a fixed format (usually JSON), and the structure is determined by the server.\n   - **GraphQL**: Responses are dynamic and can vary based on the client's query. Clients specify the structure of the response they want.\n\n3. **Versioning**:\n   - **REST**: Often requires versioning (e.g., v1, v2) when changes are made to the API, which can lead to multiple active versions.\n   - **GraphQL**: Generally avoids versioning by allowing clients to request only the fields they need, making it easier to evolve the API without breaking existing clients.\n\n4. **Caching**:\n   - **REST**: Benefits from standard HTTP caching mechanisms, making it easier to cache responses based on URLs.\n   - **GraphQL**: Caching can be more complex since queries can vary widely, and it may require additional strategies or tools to effectively cache results.\n\n5. **Tooling and Ecosystem**:\n   - **REST**: Has a wide array of established tools and libraries due to its long-standing presence in web development.\n   - **GraphQL**: Has a growing ecosystem with tools designed for building, testing, and managing GraphQL APIs, though it may not be as widespread as REST yet.\n\nOverall, REST is more straightforward and easier to understand for simple applications, while GraphQL provides greater flexibility and efficiency for complex data interactions.",
+      "escalated": false,
+      "created_at": "2026-06-23T16:50:34.172473"
+    },
+    {
+      "request_id": "7d210885-8a6a-41b6-aa3c-5e3a129b0a76",
+      "response_text": "Here's an analysis of the SQL query with potential performance issues and recommendations:\n\n```sql\nSELECT * FROM orders \nJOIN users ON orders.user_id = users.id \nWHERE created_at > '2025-01-01'\n```\n\n### Performance Issues\n\n1. **`SELECT *` (Wildcard Selection)**:\n   - Fetches all columns from both `orders` and `users` tables, which can transfer unnecessary data over the network and increase memory usage.\n   - **Fix**: Explicitly list only the columns you need, e.g., `SELECT orders.id, orders.total, users.name`.\n\n2. **Ambiguous `created_at` Column**:\n   - Both `orders` and `users` tables likely have a `created_at` column, which could cause an error or unintended behavior depending on the database engine.\n   - **Fix**: Qualify the column with the table name, e.g., `orders.created_at > '2025-01-01'`.\n\n3. **Missing Indexes**:\n   - If `orders.user_id`, `users.id`, or `orders.created_at` are not indexed, the query will perform full table scans, which is slow for large datasets.\n   - **Fix**: Ensure indexes exist:\n     - `users.id` (usually the primary key, already indexed).\n     - `orders.user_id` (for the JOIN).\n     - `orders.created_at` (for the WHERE filter).\n   - Consider a **composite index** on `orders(created_at, user_id)` for optimal filtering and joining.\n\n4. **Join Order and Filter Application**:\n   - Depending on the query planner, the filter on `created_at` may not be applied before the join, leading to a larger intermediate result set.\n   - **Fix**: Use a subquery or CTE to filter first:\n     ```sql\n     SELECT o.id, o.total, u.name\n     FROM (SELECT * FROM orders WHERE created_at > '2025-01-01') o\n     JOIN users u ON o.user_id = u.id;\n     ```\n\n5. **Lack of `LIMIT` or Pagination**:\n   - If the result set is large, returning all matching rows can be expensive.\n   - **Fix**: Add `LIMIT` and `OFFSET` for pagination, or use keyset pagination for better performance.\n\n6. **Data Type Considerations**:\n   - Ensure `created_at` is stored as a proper `DATE`, `DATETIME`, or `TIMESTAMP` type. Comparing strings to dates can prevent index usage.\n   - **Fix**: Use a properly typed literal or parameter binding: `created_at > CAST('2025-01-01' AS DATE)`.\n\n### Optimized Query Example\n\n```sql\nSELECT \n    o.id, \n    o.total, \n    o.created_at,\n    u.id AS user_id, \n    u.name\nFROM orders o\nINNER JOIN users u ON o.user_id = u.id\nWHERE o.created_at > '2025-01-01'\nORDER BY o.created_at DESC\nLIMIT 100;\n```\n\n### Additional Recommendations\n\n- **Analyze the Query Plan**: Use `EXPLAIN` (or `EXPLAIN ANALYZE` in PostgreSQL) to see how the database executes the query and identify bottlenecks.\n- **Partitioning**: For very large `orders` tables, consider partitioning by `created_at` (e.g., monthly partitions) to speed up date-range queries.\n- **Statistics**: Ensure database statistics are up-to-date so the query planner makes good decisions (`ANALYZE` in PostgreSQL, `UPDATE STATISTICS` in SQL Server).\n\nWould you like help analyzing the `EXPLAIN` output or designing indexes for a specific database engine (PostgreSQL, MySQL, etc.)?",
+      "escalated": false,
+      "created_at": "2026-06-23T16:50:55.607014"
+    },
+    {
+      "request_id": "2dd6242a-9f1c-4c60-9d02-b8af9e6c3917",
+      "response_text": "Ah, the good old days \u2014 a time when life felt simpler and joy was found in the small things. The crackle of a vinyl record, the thrill of handwritten letters, and the magic of gathering around a bulky TV to share laughter with loved ones. Summers meant endless adventures, chasing fireflies, and sipping lemonade on the porch under a pink-hued sky. Friendships thrived in person, not through pixels, and stories were shared over campfires, not screens. The good old days remind us to pause, connect, and cherish life\u2019s fleeting moments, proving that happiness often lies in the beautifully ordinary.",
+      "escalated": false,
+      "created_at": "2026-06-23T17:05:44.174513"
+    },
+    {
+      "request_id": "b84eff0e-cf60-4187-8440-d5227fc34005",
+      "response_text": "# Report on How AI Has Revolutionized Developers' Work\n\n## Introduction\n\nArtificial Intelligence (AI) has emerged as a transformative force across various industries, and the field of software development is no exception. The integration of AI technologies into the development process has significantly enhanced productivity, improved code quality, and streamlined workflows. This report explores the ways in which AI has revolutionized the work of developers, highlighting key areas such as code generation, testing, debugging, and project management.\n\n## 1. Code Generation\n\n### 1.1 Automated Code Completion\nAI-driven tools, such as GitHub Copilot and Tabnine, offer smart code completion by predicting the next lines of code based on context. These tools reduce the time developers spend on routine coding tasks and help maintain coding standards. \n\n### 1.2 Natural Language Processing (NLP)\nNLP technologies have enabled developers to write code using plain language. Platforms like OpenAI Codex allow users to input natural language queries that are then converted into functional code snippets, thereby lowering the barrier to entry for less experienced developers.\n\n## 2. Testing and Quality Assurance\n\n### 2.1 Automated Testing\nAI tools can automatically generate test cases based on code changes, significantly reducing the time and effort involved in the testing phase. Machine learning algorithms can learn from past testing data to identify potential vulnerabilities and areas of concern, enabling more comprehensive testing strategies.\n\n### 2.2 Continuous Integration and Deployment (CI/CD)\nAI enhances CI/CD processes by predicting potential integration issues before they arise. By analyzing historical data, AI can flag risky code changes, allowing teams to address issues proactively rather than reactively.\n\n## 3. Debugging\n\n### 3.1 Intelligent Bug Detection\nAI-powered debugging tools can analyze code patterns and identify bugs that traditional methods might overlook. These tools use machine learning models to predict where errors are likely to occur and suggest fixes based on previous resolutions.\n\n### 3.2 Root Cause Analysis\nAI can assist in root cause analysis by correlating various logs and telemetry data to identify underlying issues more efficiently. This capability not only speeds up the debugging process but also helps developers learn from past mistakes.\n\n## 4. Project Management\n\n### 4.1 Enhanced Collaboration\nAI tools can facilitate better collaboration among development teams by providing insights into team performance, workload distribution, and project timelines. AI-driven analytics can help managers make informed decisions regarding resource allocation and project prioritization.\n\n### 4.2 Predictive Analytics\nAI can analyze historical project data to provide predictive insights, helping teams estimate timelines more accurately and identify potential bottlenecks. This foresight enables better planning and resource management.\n\n## 5. Learning and Skill Development\n\n### 5.1 Personalized Learning\nAI-driven platforms can assess a developer's skill set and recommend tailored learning paths, resources, and projects for improvement. This personalized approach can accelerate the learning process and keep developers up to date with the latest technologies.\n\n### 5.2 Community and Knowledge Sharing\nAI-powered forums and knowledge-sharing platforms enable developers to seek help and share solutions more effectively. By analyzing queries and responses, these platforms can surface relevant information and facilitate quicker problem-solving.\n\n## Conclusion\n\nAI has indelibly changed the landscape of software development. By automating routine tasks, enhancing code quality, and improving collaboration, AI tools have enabled developers to focus on more complex and creative aspects of their work. As AI continues to evolve, its impact on the development process will likely deepen, paving the way for even more innovative solutions and methodologies. Embracing AI technologies is no longer optional; it has become a necessity for developers aiming to excel in a rapidly changing technological environment. \n\n## Recommendations\n\n1. **Adopt AI Tools**: Developers should integrate AI-driven tools into their workflows to enhance productivity and code quality.\n2. **Continuous Learning**: Teams should prioritize ongoing education on emerging AI technologies and methodologies.\n3. **Experiment with AI**: Organizations should encourage experimentation with AI solutions to tailor them to their specific development needs. \n\nBy leveraging the power of AI, developers can not only improve their efficiency but also drive innovation and creativity in software development.",
+      "escalated": false,
+      "created_at": "2026-06-23T17:18:16.918513"
+    },
+    {
+      "request_id": "b8fede04-a4e2-45e2-9d86-6ccaadae42a5",
+      "response_text": "**The Adventure of Lila and the Starry Key**\n\nOnce upon a time, in a magical land called Lumora, where the skies sparkled with golden clouds and rivers flowed with liquid silver, there lived a young girl named Lila. Lila was no ordinary child. She had a heart as brave as a lion\u2019s roar and a spirit as bright as the morning sun. She loved exploring the enchanted forests near her little cottage and dreaming of grand adventures.\n\nOne starry night, as Lila gazed out her window, she saw something extraordinary. A single star, brighter than all the rest, began to shimmer and dance in the sky. Suddenly, it shot down like a streak of light and landed in the meadow near her home. Lila\u2019s eyes grew wide with wonder.\n\nShe grabbed her lantern and dashed outside. There, in the soft grass, she found a glowing object\u2014a key made entirely of stardust. It sparkled in her palm, and as she held it, she heard a soft, melodic voice.\n\n\u201cLila,\u201d the voice said gently, \u201cyou have been chosen to embark on a great adventure. This key unlocks the hidden Starry Gate, which leads to the Celestial Realm. But beware! The gate is guarded by the Shadow Sorcerer, who wishes to steal the light of the stars to plunge Lumora into eternal darkness.\u201d\n\nLila\u2019s heart raced. She knew she had to protect the stars. \u201cI\u2019ll do it!\u201d she said, clutching the key tightly. The voice whispered a faint, \u201cThank you,\u201d and faded into the night.\n\nThe next morning, Lila packed her satchel with a few essentials: a loaf of bread, her favorite blue scarf, and a small vial of glowing dew from the Silver River. She set off on her journey, following the map that had appeared in her mind the moment she touched the key.\n\nThe path to the Starry Gate was filled with challenges. First, Lila had to cross the Whispering Woods, where the trees told riddles to anyone who passed. If you answered wrong, the trees would trap you in their roots for a hundred years! When an ancient oak asked her, \u201cWhat has roots as nobody sees, is taller than trees, up, up it goes, and yet it never grows?\u201d Lila thought hard. Then she smiled and said, \u201cA mountain!\u201d The trees rustled in approval and let her pass.\n\nNext, she reached the Crystal Caves, where the walls shimmered like diamonds. But the caves were guarded by a grumpy troll who demanded payment to let her through. Lila remembered the loaf of bread in her satchel. She offered it to the troll, who, after one bite, broke into a big smile. \u201cThis is delicious!\u201d he said, stepping aside to let her pass.\n\nFinally, after a long climb up a winding path, Lila reached the Starry Gate. It was a massive, shimmering door made of light, but standing in front of it was the Shadow Sorcerer. He was tall and cloaked in darkness, his eyes glowing red like embers.\n\n\u201cGive me the key,\u201d he hissed, his voice cold as ice.\n\n\u201cNever!\u201d Lila said, her small voice firm.\n\nThe Shadow Sorcerer laughed and unleashed a swirl of dark magic toward her. But Lila remembered the vial of glowing dew from the Silver River. She opened it and threw it into the air. The droplets turned into a shield of light, protecting her from the sorcerer\u2019s attack.\n\nLila held up the Starry Key, and the gate began to glow even brighter. The sorcerer tried to stop her, but the light was too strong. With a loud whoosh, the gate opened, and a burst of starlight poured out, driving the Shadow Sorcerer away.\n\nWhen the light faded, a celestial figure appeared. It was Lumina, the Guardian of the Stars. \u201cBrave Lila,\u201d she said, \u201cyou have saved the light of Lumora. For your courage and kindness, you are now a Guardian of the Stars.\u201d\n\nLila smiled as her heart swelled with joy. From that day on, she traveled between Lumora and the Celestial Realm, protecting the stars and ensuring their light shone brightly for everyone.\n\nAnd so, Lila\u2019s elegant adventure became a tale told for generations, a story of bravery, kindness, and the little girl who dared to chase the stars.\n\nThe end. \u2b50",
+      "escalated": false,
+      "created_at": "2026-06-23T17:19:37.623908"
+    }
+  ],
+  "routing_decisions": [
+    {
+      "request_id": "49b26192-e1cb-4588-aec3-b7659b15945a",
+      "selected_model": "gpt-4o-mini",
+      "alternative_models": [
+        {
+          "model": "gpt-4o",
+          "provider": "github",
+          "tier": "medium",
+          "score": 0.6
+        },
+        {
+          "model": "claude-sonnet-4-6",
+          "provider": "anthropic",
+          "tier": "large",
+          "score": 0.705
+        }
+      ],
+      "routing_reason": "score=2.64 (complexity\u00d70.4=1.04, risk\u00d70.4=1.40, context\u00d70.2=0.20) | task=other | tier=small | selected=gpt-4o-mini (success_rate=93%)",
+      "routing_score": 2.64,
+      "created_at": "2026-06-23T16:50:21.395275"
+    },
+    {
+      "request_id": "0a0b2e8f-8899-416d-b1dc-670b2e069d3b",
+      "selected_model": "gpt-4o-mini",
+      "alternative_models": [
+        {
+          "model": "gpt-4o",
+          "provider": "github",
+          "tier": "medium",
+          "score": 0.6
+        },
+        {
+          "model": "claude-sonnet-4-6",
+          "provider": "anthropic",
+          "tier": "large",
+          "score": 0.705
+        }
+      ],
+      "routing_reason": "score=1.56 (complexity\u00d70.4=0.96, risk\u00d70.4=0.40, context\u00d70.2=0.20) | task=summarization | tier=small | selected=gpt-4o-mini (success_rate=93%)",
+      "routing_score": 1.56,
+      "created_at": "2026-06-23T16:50:34.172473"
+    },
+    {
+      "request_id": "7d210885-8a6a-41b6-aa3c-5e3a129b0a76",
+      "selected_model": "claude-opus-4-1",
+      "alternative_models": [
+        {
+          "model": "gpt-4o-mini",
+          "provider": "github",
+          "tier": "small",
+          "score": 0.92
+        },
+        {
+          "model": "gpt-4o",
+          "provider": "github",
+          "tier": "medium",
+          "score": 0.6
+        }
+      ],
+      "routing_reason": "score=1.36 (complexity\u00d70.4=0.76, risk\u00d70.4=0.40, context\u00d70.2=0.20) | task=system_design | tier=large (score tier small \u2192 task-capable large) | selected=claude-opus-4-1 (success_rate=98%)",
+      "routing_score": 1.36,
+      "created_at": "2026-06-23T16:50:55.607014"
+    },
+    {
+      "request_id": "2dd6242a-9f1c-4c60-9d02-b8af9e6c3917",
+      "selected_model": "gpt-4o",
+      "alternative_models": [
+        {
+          "model": "gpt-4o",
+          "provider": "github",
+          "tier": "medium",
+          "score": 0.6
+        },
+        {
+          "model": "claude-sonnet-4-6",
+          "provider": "anthropic",
+          "tier": "large",
+          "score": 0.705
+        }
+      ],
+      "routing_reason": "score=1.40 (complexity\u00d70.4=0.80, risk\u00d70.4=0.40, context\u00d70.2=0.20) | task=creative_writing | tier=small | selected=Mistral-Nemo (success_rate=90%)",
+      "routing_score": 1.4,
+      "created_at": "2026-06-23T17:05:44.174513"
+    },
+    {
+      "request_id": "b84eff0e-cf60-4187-8440-d5227fc34005",
+      "selected_model": "gpt-4o-mini",
+      "alternative_models": [
+        {
+          "model": "gpt-4o",
+          "provider": "github",
+          "tier": "medium",
+          "score": 0.6
+        },
+        {
+          "model": "claude-sonnet-4-6",
+          "provider": "anthropic",
+          "tier": "large",
+          "score": 0.705
+        }
+      ],
+      "routing_reason": "score=1.32 (complexity\u00d70.4=0.72, risk\u00d70.4=0.40, context\u00d70.2=0.20) | task=summarization | tier=small | selected=gpt-4o-mini (success_rate=93%)",
+      "routing_score": 1.32,
+      "created_at": "2026-06-23T17:18:16.918513"
+    },
+    {
+      "request_id": "b8fede04-a4e2-45e2-9d86-6ccaadae42a5",
+      "selected_model": "gpt-4o",
+      "alternative_models": [
+        {
+          "model": "gpt-4o",
+          "provider": "github",
+          "tier": "medium",
+          "score": 0.6
+        },
+        {
+          "model": "claude-sonnet-4-6",
+          "provider": "anthropic",
+          "tier": "large",
+          "score": 0.705
+        }
+      ],
+      "routing_reason": "score=1.60 (complexity\u00d70.4=1.00, risk\u00d70.4=0.40, context\u00d70.2=0.20) | task=creative_writing | tier=small | selected=Mistral-Nemo (success_rate=90%)",
+      "routing_score": 1.6,
+      "created_at": "2026-06-23T17:19:37.623908"
+    }
+  ],
+  "feedback": []
+}
