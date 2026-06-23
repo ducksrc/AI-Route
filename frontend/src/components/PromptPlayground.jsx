@@ -205,14 +205,14 @@ export default function PromptPlayground() {
               </div>
 
               {/* Routing score */}
-              <div className="rounded-xl p-3" style={{ background: '#111c35', border: '1px solid #1a2d4a' }}>
+              {/* <div className="rounded-xl p-3" style={{ background: '#111c35', border: '1px solid #1a2d4a' }}>
                 <div className="text-xs text-slate-600 mb-1">Score</div>
                 <div className="text-lg font-bold mono text-yellow-400">{result.decision?.routing_score?.toFixed(2)}</div>
                 <div className="text-xs text-slate-600 mt-0.5">0.4C + 0.4R + 0.2T</div>
-              </div>
+              </div> */}
 
               {/* Confidence */}
-              <div className="rounded-xl p-3" style={{ background: '#111c35', border: '1px solid #1a2d4a' }}>
+              {/* <div className="rounded-xl p-3" style={{ background: '#111c35', border: '1px solid #1a2d4a' }}>
                 <div className="text-xs text-slate-600 mb-1">Confidence</div>
                 <div className={`text-lg font-bold mono ${result.response?.confidence >= 70 ? 'text-green-400' : 'text-red-400'}`}>
                   {result.response?.confidence?.toFixed(1)}%
@@ -220,14 +220,15 @@ export default function PromptPlayground() {
                 <div className="text-xs mt-0.5" style={{ color: result.response?.escalated ? '#f87171' : '#34d399' }}>
                   {result.response?.escalated ? '⚠ escalated' : '✓ no escalation'}
                 </div>
-              </div>
+              </div> */}
+              
             </div>
 
             {/* Score breakdown */}
-            <div className="mt-3 px-3 py-2 rounded-lg text-xs text-slate-500 mono"
+            {/* <div className="mt-3 px-3 py-2 rounded-lg text-xs text-slate-500 mono"
               style={{ background: '#080d1a', border: '1px solid #1a2d4a' }}>
               {result.decision?.reason}
-            </div>
+            </div> */}
 
             {/* Stats */}
             <div className="mt-3 flex flex-wrap gap-4">

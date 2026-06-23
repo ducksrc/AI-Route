@@ -46,7 +46,7 @@ function StepMeta({ stepIndex, status, data }) {
     const tierColor = { small: 'text-green-400', medium: 'text-yellow-400', large: 'text-red-400' }
     return (
       <div className="mt-2 space-y-0.5">
-        <Row label="score" value={data.decision.routing_score} color="text-yellow-400" />
+        {/* <Row label="score" value={data.decision.routing_score} color="text-yellow-400" /> */}
         <Row label="tier"  value={data.decision.tier.toUpperCase()} color={tierColor[data.decision.tier]} />
       </div>
     )
@@ -65,7 +65,7 @@ function StepMeta({ stepIndex, status, data }) {
     const confColor = data.response.confidence >= 70 ? 'text-green-400' : 'text-red-400'
     return (
       <div className="mt-2 space-y-0.5">
-        <Row label="confidence" value={`${data.response.confidence.toFixed(1)}%`} color={confColor} />
+        {/* <Row label="confidence" value={`${data.response.confidence.toFixed(1)}%`} color={confColor} /> */}
         <Row label="escalated"  value={data.response.escalated ? 'yes ⚠' : 'no ✓'}
           color={data.response.escalated ? 'text-red-400' : 'text-green-400'} />
       </div>

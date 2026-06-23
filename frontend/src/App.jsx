@@ -12,7 +12,7 @@ export default function App() {
       <Navbar page={page} setPage={setPage} />
       <main className="flex-1 overflow-y-auto">
         {page === 'playground' && <PromptPlayground />}
-        {page === 'analytics' && <AnalyticsDashboard />}
+        {/* {page === 'analytics' && <AnalyticsDashboard />} */}
         {page === 'models' && <ModelHealthPanel />}
       </main>
     </div>

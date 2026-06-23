@@ -2,7 +2,7 @@ import { Zap, Activity, BarChart3, Cpu, ChevronRight } from 'lucide-react'
 
 const NAV_ITEMS = [
   { id: 'playground', icon: Activity, label: 'Playground',  desc: 'Live demo & routing' },
-  { id: 'analytics',  icon: BarChart3, label: 'Analytics',   desc: 'Cost & performance'  },
+  // { id: 'analytics',  icon: BarChart3, label: 'Analytics',   desc: 'Cost & performance'  },
   { id: 'models',     icon: Cpu,       label: 'Models',       desc: '7-model registry'    },
 ]
 
